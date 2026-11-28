@@ -28,6 +28,10 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
   anything that approximates `newton_tight_fun`. A solver without a `tight` gets the identity, and
   its `Valid.tight` is `by intros; assumption`. `solve` keeps `tight p x ∩ x`, and skips the
   tightening for exact scalars (`Mid.isExact`).
+- Multiplication is a field of `SeriesScalar` (`seriesMul`, in `Series/Series/Scalar.lean`) that
+  defaults to Karatsuba. `Interval` overrides it with `Series.imul` (`IntervalMul.lean`): exact dyadic
+  midpoints multiplied by Karatsuba, plus a radius bound, because Karatsuba on intervals is slack.
+  Inside `Mul.lean`, `*` is Karatsuba through a local instance.
 - `Series/Misc`: small extensions of core and Mathlib (`Array`, `Subarray`, `Polynomial`, `ENat`).
 
 ## Conventions

@@ -11,7 +11,10 @@ floating point interval arithmetic, naturals, rationals, dyadic rationals, etc.
 We support the following power series operations, all of which are proven to approximate the
 low-order derivatives of their equivalent operations on $C^n$-smooth functions:
 
-1. **Ring operations**, using [Karatsuba multiplication](https://github.com/girving/series/blob/main/Series/Series/Mul.lean)
+1. **Ring operations**, using [Karatsuba multiplication](https://github.com/girving/series/blob/main/Series/Series/Mul.lean).
+   For intervals, where Karatsuba's subtractions lose precision, we multiply exact dyadic midpoints
+   by Karatsuba and bound the radius separately
+   ([IntervalMul.lean](https://github.com/girving/series/blob/main/Series/Series/IntervalMul.lean))
 2. **Generic power series [Newton solves](https://github.com/girving/series/blob/main/Series/Series/Newton.lean)**, taking advantage of quadratic convergence for speed.
    Each doubling is an extension step followed by an *interval Newton* tightening step, which
    evaluates the function at a point and only the slope on the enclosure, so that interval widths

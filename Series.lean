@@ -15,6 +15,7 @@ public import Series.Series.Const
 public import Series.Series.Div2
 public import Series.Series.Dyadic
 public import Series.Series.Interval
+public import Series.Series.IntervalMul
 public import Series.Series.Inverse
 public import Series.Series.Mid
 public import Series.Series.Module

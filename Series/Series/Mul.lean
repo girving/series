@@ -331,6 +331,14 @@ lemma Subarray.extend_karatsuba' : (f.karatsuba' g).extend = (f.poly * g.poly).c
     simp only [← horder, lt_inf_iff, not_and, not_lt] at h
     omega
 
+/-- Karatsuba multiplication is exact for exact scalars, coefficient version -/
+lemma Series.extend_kmul [Nontrivial α] {f g : Series α} {i : ℕ} (lt : i < min f.order g.order) :
+    (f * g).extend i = ∑ p ∈ antidiagonal i, f.extend p.1 * g.extend p.2 := by
+  rw [← coeff_poly, poly_mul, Polynomial.coeff_trunc, Polynomial.coeff_mul, ite_eq_left_of_eq_true]
+  · simp only [coeff_poly]
+  · simp only [lt_min_iff, Nat.cast_lt]
+    exact eq_true (lt_min_iff.mp lt)
+
 end Exact
 
 /-!
@@ -535,5 +543,22 @@ lemma Series.approx_kmul [Approx α 𝕜] [ApproxZero α 𝕜] [ApproxZeroIff α
       · intro i lt; exact (ga i lt).1
       · intro i le lt; exact series_coeff_eq_zero fa _ le lt
       · intro i le lt; exact series_coeff_eq_zero ga _ le lt
+
+omit [Zero α] [Add α] [Sub α] [Mul α] [AddZeroClass' α] in
+/-- To show that some series multiplication is conservative, it suffices to consider coefficients:
+whatever the input coefficients approximate, the output must approximate their convolution. -/
+lemma Series.approx_mul_of_coeff [Zero α] [Approx α 𝕜] {f g h : Series α} {f' g' : 𝕜 → 𝕜}
+    (ho : h.order ≤ min f.order g.order)
+    (c : ∀ u v : ℕ → 𝕜, (∀ a < f.order, approx (f.extend a) (u a)) →
+      (∀ b < g.order, approx (g.extend b) (v b)) →
+      ∀ i < h.order, approx (h.extend i) (∑ p ∈ antidiagonal i, u p.1 * v p.2))
+    (fa : approx f f') (ga : approx g g') : approx h (f' * g') := by
+  intro i lt
+  have fi : i < f.order := lt_of_lt_of_le lt (le_trans ho (min_le_left _ _))
+  have gi : i < g.order := lt_of_lt_of_le lt (le_trans ho (min_le_right _ _))
+  refine ⟨(fa i fi).1.mul (ga i gi).1, ?_⟩
+  rw [series_coeff_mul (fa i fi).1 (ga i gi).1]
+  exact c (fun a ↦ series_coeff a f' 0) (fun b ↦ series_coeff b g' 0) (fun a lt ↦ (fa a lt).2)
+    (fun b lt ↦ (ga b lt).2) i lt
 
 end Approx
