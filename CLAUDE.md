@@ -33,10 +33,15 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
   `IsValid` and threads the invariant `Encloses` through its recursion, `Series.inv` takes `HasInv`,
   `Series.sqrt` takes `Monic`, and a `Newton` states what its `step` and `tight` need of their
   arguments as `good` and `good2`.
-- These proof arguments are inductive `Prop`s that hide the field and the approximation instances
-  (`∃`-style), and the invariants hold for all instances (`∀`-style). Do not give a computable
-  definition an `[ApproxSeries α ℂ]` or `[RCLike 𝕜]` argument: for exact scalars these instances
-  are built from `ℂ`'s noncomputable field, and `native_decide` then fails to compile.
+- Noncomputable instances must not reach compiled code. The compiler erases proofs and relations,
+  but not instance structures, and `ℂ`'s field is noncomputable. Two consequences:
+  - `Newton.solve` and `Series.inv` are generic over the field, so `IsValid` and `HasInv` are
+    inductive `Prop`s that hide the field and its instances. Do not give a computable definition
+    an `[RCLike 𝕜]` argument.
+  - `[ApproxSeries α ℂ]` is fine as an argument (`Series.sqrt` takes one), because every scalar has
+    a closed instance over `ℂ`. The generic `ApproxSeries ℚ 𝕜` and `ApproxSeries Dyadic 𝕜` take the
+    field as an argument, so `Rat.lean` and `Dyadic.lean` also declare closed, high priority
+    instances over `ℂ`. A new exact scalar, or a new field, needs the same.
 - Multiplication is a field of `SeriesScalar` (`seriesMul`, in `Series/Series/Scalar.lean`) that
   defaults to Karatsuba. `Interval` overrides it with `Series.imul` (`IntervalMul.lean`): exact dyadic
   midpoints multiplied by Karatsuba, plus a radius bound, because Karatsuba on intervals is slack.

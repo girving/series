@@ -33,14 +33,13 @@ the Newton solve intersects enclosures and needs to know that they meet. The sol
 open Set
 open scoped ContDiff Topology
 
-variable {α : Type} [SeriesScalar α] [Div2 α] [Div2Zero α]
+variable {α : Type} [SeriesScalar α] [Div2 α] [Div2Zero α] [ApproxSeries α ℂ] [ApproxDiv2 α ℂ]
 variable {𝕜 : Type} [NontriviallyNormedField 𝕜]
 
-/-- What `Series.sqrt y` needs to know: `y` approximates something monic. The approximation
-instances are hidden inside the `Prop`, so that they do not become arguments of the computation. -/
-inductive Series.Monic (y : Series α) : Prop where
-  | intro [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] {y' : ℂ → ℂ} (ay : approx y y') (y0 : y' 0 = 1) :
-      Monic y
+omit [Div2 α] [Div2Zero α] [ApproxDiv2 α ℂ] in
+/-- What `Series.sqrt y` needs to know: `y` approximates something monic -/
+def Series.Monic (y : Series α) : Prop :=
+  ∃ y' : ℂ → ℂ, approx y y' ∧ y' 0 = 1
 
 /-- Newton iteration for monic series square root -/
 def sqrt_newton (y : Series α) : Newton α where
@@ -64,8 +63,6 @@ lemma dslope_sq {a b : 𝕜} : dslope (fun x : 𝕜 ↦ x ^ 2) a b = a + b := by
     have ne : b - a ≠ 0 := sub_ne_zero.mpr ba
     field_simp
     ring
-
-variable [ApproxSeries α ℂ] [ApproxDiv2 α ℂ]
 
 /-- Newton iteration for series square root is correct -/
 lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
@@ -128,10 +125,9 @@ lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
         norm_num
     · simp [sqrt_newton, po]
 
-omit [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] in
 lemma Series.Monic.isValid {y : Series α} (h : y.Monic) (yo : y.order ≠ 0) :
     (sqrt_newton y).IsValid := by
-  obtain ⟨ay, y0⟩ := h
+  obtain ⟨y', ay, y0⟩ := h
   exact (valid_sqrt_newton ay yo y0).isValid
 
 /-- Monic series square root using Newton's method -/
@@ -139,7 +135,6 @@ def Series.sqrt (y : Series α) (h : y.Monic) : Series α :=
   if yo : y.order = 0 then y else
   (sqrt_newton y).solve (h.isValid yo) y.order (le_refl _)
 
-omit [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] in
 @[simp] lemma Series.order_sqrt (y : Series α) (h : y.Monic) : (y.sqrt h).order = y.order := by
   rw [sqrt]
   split_ifs
@@ -165,8 +160,7 @@ lemma Series.approx_sqrt {y : Series α} {y' : ℂ → ℂ} {h : y.Monic} (ay : 
   · simp only [Function.comp_apply, Complex.sq_sqrt]
     exact SeriesEq.refl dy'
 
-omit [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] in
 /-- Square roots of monic series have inverses -/
 lemma Series.Monic.hasInv_sqrt {y : Series α} (h : y.Monic) : (y.sqrt h).HasInv 1 := by
-  obtain ⟨ay, y0⟩ := h
+  obtain ⟨y', ay, y0⟩ := h
   exact ⟨approx_sqrt ay y0, by simp [y0], by simp [y0]⟩
