@@ -16,6 +16,14 @@ Inverses are given by
 
 We mostly care about the monic case, but pass in an arbitrary "inverse of the constant term" for
 generality.
+
+The interval Newton step from a point `p` inside an enclosure `x` uses the slope of `1/x` between `p`
+and `x`, which is `-1/(p x)`:
+
+  `p - (1/p - y) / (-1/(p x)) = p + x (1 - y p)`
+
+The residual `1 - y p` is evaluated at the point `p`, so the width of `x` enters only multiplied by
+this small residual.
 -/
 
 @[expose] public section
@@ -25,12 +33,24 @@ open scoped ContDiff Topology
 
 variable {α 𝕜 : Type} [SeriesScalar α] [RCLike 𝕜] [ApproxSeries α 𝕜]
 
+/-- The slope of `1/x` between `a` and `b` is `-1/(a b)` -/
+lemma dslope_one_div {𝕜 : Type} [NontriviallyNormedField 𝕜] {a b : 𝕜} (a0 : a ≠ 0) (b0 : b ≠ 0) :
+    dslope (fun x : 𝕜 ↦ 1 / x) a b = -(a * b)⁻¹ := by
+  by_cases ba : b = a
+  · simp only [ba, dslope_same, one_div, deriv_inv', pow_two]
+  · rw [dslope_of_ne _ ba, slope_def_field]
+    have ne : b - a ≠ 0 := sub_ne_zero.mpr ba
+    field_simp
+    ring
+
 /-- Newton iteration for series inversion -/
 def inv_newton (y : Series α) (i : α) : Newton α where
   order := y.order
   start := i
   step x := x * (.const 2 x.order - x * y)
+  tight p x := p + x * (.const 1 x.order - y * p)
   order_step f le := by simp [le]
+  order_tight p x po le := by simp [po, le]
 
 /-- Newton iteration for series inversion is correct -/
 lemma valid_inv_newton {y : Series α} {y' : 𝕜 → 𝕜} (ay : approx y y') {i : α}
@@ -57,6 +77,31 @@ lemma valid_inv_newton {y : Series α} {y' : 𝕜 → 𝕜} (ay : approx y y') {
       ring
     refine Series.congr_right_of_eventuallyEq ?_ e.symm
     approx
+  tight := by
+    intro p x p' x' ap p0 ax x0 po xo xle fx
+    simp only [inv_newton] at xle
+    have px : p' 0 = x' 0 := p0.trans x0.symm
+    have x0' : x' 0 ≠ 0 := by simp [x0, y0]
+    have dp : ContDiffAt 𝕜 (x.order - 1) p' 0 := po ▸ Series.contDiffAt_of_approx ap (po ▸ xo)
+    have dx : ContDiffAt 𝕜 (x.order - 1) x' 0 := Series.contDiffAt_of_approx ax xo
+    have dy : ContDiffAt 𝕜 (x.order - 1) y' 0 :=
+      (Series.contDiffAt_of_approx ay yo).of_le (tsub_le_tsub_right (by exact_mod_cast xle) _)
+    refine Newton.approx_of_newton_tight (k := x.order) (f := fun _ x ↦ 1 / x) ?_ ?_ px dp dx dy
+      fx ?_ ?_
+    · simp only [one_div, Function.uncurry_def]
+      exact ContDiffAt.inv (by fun_prop) x0'
+    · simp [x0']
+    · have e : newton_tight_fun (fun _ x ↦ 1 / x) y' p' x' =ᶠ[𝓝 0] p' + x' * (1 - y' * p') := by
+        filter_upwards [dp.continuousAt.eventually_ne (px ▸ x0'),
+          dx.continuousAt.eventually_ne x0'] with z pz xz
+        simp only [newton_tight_fun, dslope_one_div pz xz, Pi.add_apply, Pi.mul_apply,
+          Pi.sub_apply, Pi.one_apply]
+        field_simp
+        ring
+      refine Series.congr_right_of_eventuallyEq ?_ e
+      simp only [inv_newton]
+      approx
+    · simp [inv_newton, po, xle]
 
 /-- Series inversion using Newton's method. We allow passing in an arbitrary constant term to
 support `ℕ` series in the monic case. -/

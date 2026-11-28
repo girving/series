@@ -104,3 +104,59 @@ lemma newton_step_quadratic {m : WithTop ℕ∞} (df : ContDiffAt 𝕜 m (uncurr
   rw [seriesEq_congr_left e]
   refine SeriesEq.mul_zero dg ((dfx.sub dy).pow _) ?_ (by norm_cast; omega)
   exact fx.zero_pow (dfx.sub dy) (by norm_cast; omega) (by omega)
+
+/-!
+### Interval Newton steps
+
+A Newton step evaluates both `f` and `f'` at the current iterate `x`. For interval arithmetic this
+is wasteful: if `x` is an enclosure of the solution, the width of `f x` is first order in the width
+of `x`. The interval Newton step instead evaluates `f` at a point `p` and only the slope between
+`p` and `x` on the enclosure:
+
+  `x = p - (f p - y) / dslope f p x`
+
+This is an exact identity if `f x = y`, by the definition of `dslope`. The residual `f p - y` is
+evaluated at a point, so its width is only roundoff, and if `p` is close to the solution it is small,
+so the width of the slope contributes only at second order.
+-/
+
+/-- The interval Newton step: `f` evaluated at `p`, with slope taken between `p` and `x` -/
+noncomputable def newton_tight_fun (f : 𝕜 → 𝕜 → 𝕜) (y p x : 𝕜 → 𝕜) : 𝕜 → 𝕜 :=
+  fun z ↦ p z - (f z (p z) - y z) / dslope (f z) (p z) (x z)
+
+/-- Interval Newton steps fix solutions: if `x` solves `f x = y` as a series, then the interval
+Newton step from any point `p` (with the same constant term) is `x` as a series -/
+lemma newton_tight {p : 𝕜 → 𝕜} {M : WithTop ℕ∞} (df : ContDiffAt 𝕜 M (uncurry f) (0, x 0))
+    (df0 : deriv (f 0) (x 0) ≠ 0) (p0 : p 0 = x 0) (dp : ContDiffAt 𝕜 (n - 1) p 0)
+    (dx : ContDiffAt 𝕜 (n - 1) x 0) (dy : ContDiffAt 𝕜 (n - 1) y 0)
+    (fx : (fun z ↦ f z (x z)) =ˢ[n] y) (nm : n + 1 ≤ M) : newton_tight_fun f y p x =ˢ[n] x := by
+  by_cases n0 : n = 0
+  · simp only [n0, SeriesEq.zero]
+  set D : 𝕜 → 𝕜 := fun z ↦ dslope (f z) (p z) (x z)
+  have dD : ContDiffAt 𝕜 (n - 1) D 0 := by
+    apply ContDiffAt.comp (g := fun q : 𝕜 × 𝕜 × 𝕜 ↦ dslope (f q.1) q.2.1 q.2.2)
+      (f := fun z ↦ (z, p z, x z))
+    · simp only [p0]
+      have d := (df.of_le (m := n) (le_trans (by simp) nm)).dslope_param_diag (m := n - 1)
+        (by omega)
+      exact_mod_cast d
+    · fun_prop
+  have D0 : D 0 ≠ 0 := by simpa only [D, p0, dslope_same] using df0
+  have De : ∀ᶠ z in 𝓝 0, D z ≠ 0 := dD.continuousAt.eventually_ne D0
+  have dfx : ContDiffAt 𝕜 (n - 1) (fun z ↦ f z (x z)) 0 := by
+    apply ContDiffAt.comp (g := uncurry f) (f := fun z ↦ (z, x z))
+    · exact df.of_le (le_trans (by simp; norm_cast; omega) nm)
+    · fun_prop
+  have e : newton_tight_fun f y p x - x =ᶠ[𝓝 0]
+      (fun z ↦ -(D z)⁻¹) * ((fun z ↦ f z (x z)) - y) := by
+    filter_upwards [De] with z Dz
+    have s := sub_smul_dslope (f z) (p z) (x z)
+    simp only [smul_eq_mul] at s
+    have fp : f z (p z) = f z (x z) - (x z - p z) * D z := by linear_combination s
+    have hD : dslope (f z) (p z) (x z) = D z := rfl
+    simp only [newton_tight_fun, Pi.sub_apply, Pi.mul_apply, hD, fp]
+    field_simp
+    ring
+  rw [← seriesEq_sub_eq_zero_iff dx (by omega), seriesEq_congr_left e]
+  refine SeriesEq.mul_zero (dD.inv D0).neg (dfx.sub dy) ?_ (by omega)
+  rwa [seriesEq_sub_eq_zero_iff dy (by omega)]

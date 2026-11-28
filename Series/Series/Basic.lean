@@ -38,14 +38,24 @@ structure Series (α : Type) [Zero α] : Type where
   /-- We don't have any meaningless explicit coefficients -/
   le : c.size ≤ order
 
-/-- Typeclass that pulls in everything we need to define ring operations -/
+/-- A thin element of an approximation, such as the midpoint of an interval -/
+class Mid (α : Type) where
+  mid : α → α
+
+export Mid (mid)
+
+/-- `mid x` approximates something -/
+class ApproxMid (α 𝕜 : Type) [Mid α] [Approx α 𝕜] : Prop where
+  approx_mid : ∀ x : α, ∃ x' : 𝕜, approx (mid x) x'
+
+/-- Typeclass that pulls in everything we need to define ring operations and Newton solves -/
 class SeriesScalar (α : Type) extends Zero α, One α, Neg α, Add α,
-  Sub α, Mul α, NatCast α, AddZeroClass' α, SubZeroClass α where
+  Sub α, Mul α, NatCast α, AddZeroClass' α, SubZeroClass α, Mid α where
 
 /-- Typeclass that pulls in everything we need for ring operations to be conservative -/
 class ApproxSeries (α 𝕜 : Type) [SeriesScalar α] [NontriviallyNormedField 𝕜] extends Approx α 𝕜,
   ApproxZero α 𝕜, ApproxOne α 𝕜, ApproxZeroIff α 𝕜, ApproxAdd α 𝕜, ApproxSub α 𝕜, ApproxMul α 𝕜,
-  ApproxNatCast α 𝕜 where
+  ApproxNatCast α 𝕜, ApproxMid α 𝕜 where
 
 namespace Series
 

@@ -227,6 +227,9 @@ lemma SeriesEq.mul_zero [CharZero 𝕜] {f g : 𝕜 → 𝕜} (df : ContDiffAt �
   rw [mul_comm]
   exact h.zero_mul dg df nm
 
+lemma SeriesEq.symm (fg : f =ˢ[n,c] g) : g =ˢ[n,c] f :=
+  fun i lt ↦ ⟨(fg i lt).2.1, (fg i lt).1, (fg i lt).2.2.symm⟩
+
 lemma SeriesEq.trans (fg : f =ˢ[n,c] g) (gh : g =ˢ[n,c] h) : f =ˢ[n,c] h := by
   intro i lt
   exact ⟨(fg i lt).1, (gh i lt).2.1, (fg i lt).2.2.trans (gh i lt).2.2⟩

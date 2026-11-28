@@ -14,6 +14,13 @@ Square roots are given by
   `x - f x / f' x = x - (x^2 - y) / 2x = x - (x/2 - y/2x) = (x - y/x) / 2`
 
 We restrict to the monic case for simplicity.
+
+The interval Newton step from a point `p` inside an enclosure `x` uses the slope of `x^2` between `p`
+and `x`, which is `p + x`:
+
+  `p - (p^2 - y) / (p + x) = p - ((p^2 - y) / ((p + x) / 2)) / 2`
+
+where `(p + x) / 2` is again monic.
 -/
 
 @[expose] public section
@@ -29,12 +36,23 @@ def sqrt_newton (y : Series α) : Newton α where
   order := y.order
   start := 1
   step x := div2 (x + y * x.inv 1)
+  tight p x := p - div2 ((p * p - y) * (div2 (p + x)).inv 1)
   order_step f le := by simp; omega
+  order_tight p x po le := by simp [po]; omega
 
 @[simp] lemma pow_two_div_self {x : 𝕜} : x ^ 2 / x = x := by
   simp only [pow_two, mul_self_div_self]
 
-/-- Newton iteration for series inversion is correct -/
+/-- The slope of `x^2` between `a` and `b` is `a + b` -/
+lemma dslope_sq {a b : 𝕜} : dslope (fun x : 𝕜 ↦ x ^ 2) a b = a + b := by
+  by_cases ba : b = a
+  · simp [ba, dslope_same, two_mul]
+  · rw [dslope_of_ne _ ba, slope_def_field]
+    have ne : b - a ≠ 0 := sub_ne_zero.mpr ba
+    field_simp
+    ring
+
+/-- Newton iteration for series square root is correct -/
 lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
     (yo : y.order ≠ 0) (y0 : y' 0 = 1) :
     (sqrt_newton y).Valid (fun _ x ↦ x ^ 2) y' 1 where
@@ -58,6 +76,35 @@ lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
     simp only [← div2_eq_mul]
     refine approx_div2 (approx_add ax (approx_mul ay ?_))
     exact Series.approx_inv ax (by simp [xy]) (by simp [xy])
+  tight := by
+    intro p x p' x' ap p0 ax x0 po xo xle fx
+    simp only [sqrt_newton] at xle
+    have px : p' 0 = x' 0 := p0.trans x0.symm
+    have dp : ContDiffAt ℂ (x.order - 1) p' 0 := po ▸ Series.contDiffAt_of_approx ap (po ▸ xo)
+    have dx : ContDiffAt ℂ (x.order - 1) x' 0 := Series.contDiffAt_of_approx ax xo
+    have dy : ContDiffAt ℂ (x.order - 1) y' 0 :=
+      (Series.contDiffAt_of_approx ay yo).of_le (tsub_le_tsub_right (by exact_mod_cast xle) _)
+    refine Newton.approx_of_newton_tight (k := x.order) (f := fun _ x ↦ x ^ 2) ?_ ?_ px dp dx dy
+      fx ?_ ?_
+    · simp only [Function.uncurry_def]
+      fun_prop
+    · simp [x0]
+    · have s0 : p' 0 + x' 0 ≠ 0 := by simp [p0, x0]
+      have e : newton_tight_fun (fun _ x ↦ x ^ 2) y' p' x' =ᶠ[𝓝 0]
+          fun z ↦ p' z - div2 ((p' z * p' z - y' z) * (div2 (p' z + x' z))⁻¹) := by
+        filter_upwards [(dp.continuousAt.add dx.continuousAt).eventually_ne s0] with z sz
+        simp only [newton_tight_fun, dslope_sq, div2_eq_mul]
+        field_simp
+      refine Series.congr_right_of_eventuallyEq ?_ e
+      simp only [sqrt_newton]
+      refine approx_sub ap (approx_div2 (approx_mul (approx_sub (approx_mul ap ap) ay) ?_))
+      refine Series.approx_inv (y' := fun z ↦ div2 (p' z + x' z)) (approx_div2 (approx_add ap ax))
+        ?_ ?_
+      · simp only [p0, x0, div2_eq_mul]
+        norm_num
+      · simp only [p0, x0, div2_eq_mul]
+        norm_num
+    · simp [sqrt_newton, po]
 
 /-- Monic series square root using Newton's method -/
 def Series.sqrt (y : Series α) : Series α :=

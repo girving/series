@@ -15,4 +15,6 @@ This works because our `spray` series functions uses only field operations on sc
 variable {𝕜 : Type} [NontriviallyNormedField 𝕜] [CharZero 𝕜]
 
 instance : SeriesScalar ℚ where
+  mid x := x
 instance : ApproxSeries ℚ 𝕜 where
+  approx_mid x := ⟨_, rfl⟩

@@ -61,3 +61,13 @@ lemma SeriesEq.trunc [CharZero 𝕜] {f : 𝕜 → 𝕜} (df : ∀ i < n, ContDi
 lemma seriesTrunc_const [CharZero 𝕜] {f : 𝕜 → 𝕜} (n1 : 1 ≤ n) : seriesTrunc f n c c = f c := by
   have h := series_coeff_seriesTrunc (f := f) (i := 0) (n := n) (c := c)
   rwa [series_coeff_zero', if_pos (by omega), series_coeff_zero'] at h
+
+/-- The series coefficients of a polynomial are its coefficients -/
+lemma series_coeff_sum_monomial [CharZero 𝕜] {a : ℕ → 𝕜} {k : ℕ} :
+    series_coeff k (fun z : 𝕜 ↦ ∑ i ∈ Finset.range n, a i * z ^ i) 0 = if k < n then a k else 0 := by
+  have e : series_coeff k (fun z : 𝕜 ↦ ∑ i ∈ Finset.range n, a i * z ^ i) 0 =
+      ∑ i ∈ Finset.range n, series_coeff k (fun z : 𝕜 ↦ a i * z ^ i) 0 := by
+    simp only [series_coeff]
+    rw [iteratedDeriv_fun_sum (fun i _ ↦ by fun_prop), Finset.smul_sum]
+  simp only [e, series_coeff_const_mul, series_coeff_monomial, mul_ite, mul_one, mul_zero,
+    Finset.sum_ite_eq, Finset.mem_range]

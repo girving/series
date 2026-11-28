@@ -12,7 +12,10 @@ We support the following power series operations, all of which are proven to app
 low-order derivatives of their equivalent operations on $C^n$-smooth functions:
 
 1. **Ring operations**, using [Karatsuba multiplication](https://github.com/girving/series/blob/main/Series/Series/Mul.lean)
-2. **Generic power series [Newton solves](https://github.com/girving/series/blob/main/Series/Series/Newton.lean)**, taking advantage of quadratic convergence for speed
+2. **Generic power series [Newton solves](https://github.com/girving/series/blob/main/Series/Series/Newton.lean)**, taking advantage of quadratic convergence for speed.
+   Each doubling is an extension step followed by an *interval Newton* tightening step, which
+   evaluates the function at a point and only the slope on the enclosure, so that interval widths
+   do not grow from one doubling to the next
 3. **Series [inverse](https://github.com/girving/series/blob/main/Series/Series/Inverse.lean) and
    [square root](https://github.com/girving/series/blob/main/Series/Series/Sqrt.lean)** via Newton's
    method, specialised so that they work on monic series without requiring scalar division (for

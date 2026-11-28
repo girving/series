@@ -15,4 +15,6 @@ This works because our `spray` series functions uses only ring operation and `di
 variable {𝕜 : Type} [NontriviallyNormedField 𝕜] [CharZero 𝕜]
 
 instance : SeriesScalar Dyadic where
+  mid x := x
 instance : ApproxSeries Dyadic 𝕜 where
+  approx_mid x := ⟨_, rfl⟩

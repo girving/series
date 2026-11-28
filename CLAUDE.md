@@ -22,6 +22,11 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
   `n`), smoothness, uniqueness of implicit solutions, and Newton steps. No computation.
 - `Series/Series`: the computable `Series α` type and its operations (`Mul` is Karatsuba, `Newton`
   is the generic solver, `Inverse` and `Sqrt` are built on it), each with an `approx` lemma.
+- A `Newton` has two steps: `step` extends an enclosure to twice the order, and `tight` tightens it
+  at fixed order by an interval Newton step from a point series (`Series.mid`). `Newton.Valid.tight`
+  asks only that `tight` preserves solutions; `Newton.approx_of_newton_tight` proves that for
+  anything that approximates `newton_tight_fun`. A solver without a `tight` gets the identity, and
+  its `Valid.tight` is `by intros; assumption`.
 - `Series/Misc`: small extensions of core and Mathlib (`Array`, `Subarray`, `Polynomial`, `ENat`).
 
 ## Conventions
