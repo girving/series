@@ -1,6 +1,6 @@
 module
 
-public import Series.Series.Basic
+public import Series.Series.Scalar
 
 /-!
 # Sums of series coefficients

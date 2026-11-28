@@ -1,7 +1,7 @@
 module
 
 public import Interval.Approx.Dyadic
-public import Series.Series.Basic
+public import Series.Series.Scalar
 
 /-!
 # Dyadic rationals approximate series computations over any field

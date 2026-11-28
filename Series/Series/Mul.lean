@@ -8,6 +8,12 @@ public import Series.Series.Basic
 # Multiplication of `Series`
 
 We use https://en.wikipedia.org/wiki/Karatsuba_algorithm.
+
+Karatsuba is exact for exact scalars, but slack for intervals: the subtraction in
+`(a0 + a1) (b0 + b1) - a0 b0 - a1 b1` cannot cancel interval widths. So within this file `*` is
+Karatsuba (`Series.mul`, a local instance), while the global `*` on `Series α` is the
+`SeriesScalar.seriesMul` field in `Series.Series.Scalar`, which defaults to Karatsuba and which
+`Interval` overrides.
 -/
 
 @[expose] public section
@@ -76,9 +82,11 @@ def Subarray.karatsuba (f g : Subarray α) (n : ℕ) (fn : f.size = n) (gn : g.s
   let p := (f.c.takeLt order).karatsuba' (g.c.takeLt order)
   ⟨p.take (min order p.size), order, by simp⟩
 
-/-- Karatsuba multiplication of `Series` -/
-instance Series.instMul : Mul (Series α) where
+/-- Karatsuba multiplication of `Series`, as a local instance within this file -/
+@[reducible] def Series.instMul : Mul (Series α) where
   mul f g := f.mul g
+
+attribute [local instance] Series.instMul
 
 lemma Series.mul_def (f g : Series α) : f * g = f.mul g := rfl
 
@@ -99,7 +107,7 @@ lemma Series.mul_def (f g : Series α) : f * g = f.mul g := rfl
   simp only [apply_dite (f := fun f : Array α ↦ f.size), size_karatsuba]
   grind
 
-@[simp] lemma Series.order_mul {f g : Series α} : (f * g).order = min f.order g.order := by
+@[simp] lemma Series.order_kmul {f g : Series α} : (f * g).order = min f.order g.order := by
   simp only [mul_def, mul]
 
 lemma Series.size_mul {f g : Series α} :
@@ -125,6 +133,8 @@ lemma Series.size_mul {f g : Series α} :
   simp only [size_karatsuba', f0, true_or, ↓reduceIte]
 
 end Defs
+
+attribute [local instance] Series.instMul
 
 /-!
 ### Correctness, exact case
@@ -412,13 +422,15 @@ end KaratsubaApprox
 
 section Approx
 
-variable [NontriviallyNormedField 𝕜] [CharZero 𝕜] [SeriesScalar α]
+variable [NontriviallyNormedField 𝕜] [CharZero 𝕜]
+variable [Zero α] [Add α] [Sub α] [Mul α] [AddZeroClass' α]
 
 lemma mul_order_rearrange (fo go : ℕ) (fs gs : ℕ) :
     (min (min fo go) (min (min fo go) fs + min (min fo go) gs - 1)) =
       (min (min fo go) (min (min fo go) (min fo fs) + min (min fo go) (min go gs) - 1)) := by
   omega
 
+omit [AddZeroClass' α] in
 /-- Exact series multiply as polynomials -/
 lemma Series.exact_mul {f g : Series α} {f' g' : 𝕜 → 𝕜}
     (df : ∀ i : ℕ, i < f.order → ContDiffAt 𝕜 i f' 0)
@@ -427,9 +439,9 @@ lemma Series.exact_mul {f g : Series α} {f' g' : 𝕜 → 𝕜}
     (g0 : ∀ i : ℕ, g.c.size ≤ i → i < g.order → series_coeff i g' 0 = 0) :
     exact (f' * g') (f * g).order (f * g).c.size =
       exact f' f.order f.c.size * exact g' g.order g.c.size := by
-  simp only [order_mul]
+  simp only [order_kmul]
   ext i lt
-  · simp only [order_exact, order_mul]
+  · simp only [order_exact, order_kmul]
   · simp only [size_mul, Array.size_eq_zero_iff, size_exact, Nat.min_eq_zero_iff, order_exact]
     split_ifs with h0 h1 h2
     · aesop
@@ -463,15 +475,16 @@ lemma Series.exact_mul {f g : Series α} {f' g' : 𝕜 → 𝕜}
       have lt : p.2 < g.order := lt_of_le_of_lt (by omega) gi
       rw [g0 _ (h0 lt) lt, mul_zero]
 
-/-- Series multiplication is conservative, function version -/
-instance Series.instApproxMulFun [ApproxSeries α 𝕜] : ApproxMul (Series α) (𝕜 → 𝕜) where
-  approx_mul {f g f' g'} fa ga := by
+/-- Karatsuba series multiplication is conservative, function version -/
+lemma Series.approx_kmul [Approx α 𝕜] [ApproxZero α 𝕜] [ApproxZeroIff α 𝕜] [ApproxAdd α 𝕜]
+    [ApproxSub α 𝕜] [ApproxMul α 𝕜] {f g : Series α} {f' g' : 𝕜 → 𝕜} (fa : approx f f')
+    (ga : approx g g') : approx (f * g) (f' * g') := by
     apply approx_of_exact
     · intro i lt
-      simp only [Series.order_mul, lt_inf_iff] at lt
+      simp only [Series.order_kmul, lt_inf_iff] at lt
       exact (fa i lt.1).1.mul (ga i lt.2).1
     · intro i le lt
-      simp only [order_mul, lt_inf_iff] at lt
+      simp only [order_kmul, lt_inf_iff] at lt
       rw [series_coeff_mul]
       · simp only [size_mul, apply_ite (f := fun x ↦ x ≤ i), zero_le, ite_true_left, not_or,
           and_imp, min_le_iff, min_le_iff, not_le.mpr lt.1, not_le.mpr lt.2,

@@ -1,7 +1,7 @@
 module
 
 public import Interval.Interval.Complex
-public import Series.Series.Basic
+public import Series.Series.Scalar
 
 /-!
 # `Interval` satisfies our `Series` typeclasses

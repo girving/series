@@ -4,6 +4,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Inv
 public import Series.Series.Module
 public import Series.Series.Mul
 public import Series.Series.Newton
+public import Series.Series.Scalar
 
 /-!
 # Power series inverses using Newton's method

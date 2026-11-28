@@ -3,6 +3,7 @@ module
 public import Series.Series.Div2
 public import Series.Series.Inverse
 public import Series.Misc.Sqrt
+public import Series.Series.Scalar
 
 /-!
 # Power series square roots using Newton's method

@@ -21,6 +21,7 @@ public import Series.Series.Module
 public import Series.Series.Mul
 public import Series.Series.Newton
 public import Series.Series.Rat
+public import Series.Series.Scalar
 public import Series.Series.Shift
 public import Series.Series.Sqrt
 public import Series.Series.Sum

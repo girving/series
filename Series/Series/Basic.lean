@@ -57,15 +57,6 @@ class ApproxInter (α 𝕜 : Type) [Inter α] [Approx α 𝕜] : Prop where
 
 export ApproxInter (approx_inter)
 
-/-- Typeclass that pulls in everything we need to define ring operations and Newton solves -/
-class SeriesScalar (α : Type) extends Zero α, One α, Neg α, Add α,
-  Sub α, Mul α, NatCast α, AddZeroClass' α, SubZeroClass α, Mid α, Inter α where
-
-/-- Typeclass that pulls in everything we need for ring operations to be conservative -/
-class ApproxSeries (α 𝕜 : Type) [SeriesScalar α] [NontriviallyNormedField 𝕜] extends Approx α 𝕜,
-  ApproxZero α 𝕜, ApproxOne α 𝕜, ApproxZeroIff α 𝕜, ApproxAdd α 𝕜, ApproxSub α 𝕜, ApproxMul α 𝕜,
-  ApproxNatCast α 𝕜, ApproxMid α 𝕜, ApproxInter α 𝕜 where
-
 namespace Series
 
 /-- Coefficient indexing, including zero padding -/

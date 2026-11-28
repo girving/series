@@ -1,7 +1,7 @@
 module
 
 public import Interval.Approx.Rat
-public import Series.Series.Basic
+public import Series.Series.Scalar
 
 /-!
 # Rationals approximate series computations over any field

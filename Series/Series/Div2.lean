@@ -2,6 +2,7 @@ module
 
 public import Interval.Approx.Div2
 public import Series.Series.Const
+public import Series.Series.Scalar
 
 /-!
 # Division by 2 for series

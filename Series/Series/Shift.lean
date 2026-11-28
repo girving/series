@@ -3,6 +3,7 @@ module
 public import Series.Series.Div2
 public import Series.Series.Inverse
 public import Series.Misc.Sqrt
+public import Series.Series.Scalar
 
 /-!
 # Multiply a series by a power of `z`
