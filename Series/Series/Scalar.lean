@@ -16,7 +16,7 @@ variable {α 𝕜 : Type}
 
 /-- Typeclass that pulls in everything we need to define ring operations and Newton solves -/
 class SeriesScalar (α : Type) extends Zero α, One α, Neg α, Add α,
-  Sub α, Mul α, NatCast α, AddZeroClass' α, SubZeroClass α, Mid α, Inter α where
+  Sub α, Mul α, NatCast α, AddZeroClass' α, SubZeroClass α, Mid α, Meet α where
   /-- Series multiplication, by default Karatsuba -/
   seriesMul : Series α → Series α → Series α := Series.mul
   order_seriesMul : ∀ f g : Series α, (seriesMul f g).order = min f.order g.order := by

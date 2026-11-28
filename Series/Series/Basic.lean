@@ -51,9 +51,17 @@ export Mid (mid)
 class ApproxMid (α 𝕜 : Type) [Mid α] [Approx α 𝕜] : Prop where
   approx_mid : ∀ x : α, ∃ x' : 𝕜, approx (mid x) x'
 
-/-- Intersections of approximations are conservative -/
-class ApproxInter (α 𝕜 : Type) [Inter α] [Approx α 𝕜] : Prop where
-  approx_inter : ∀ {x y : α} {a : 𝕜}, approx x a → approx y a → approx (x ∩ y) a
+/-- Intersection of two approximations that share an element. `inter` takes a proof that they do
+(`meets`), so there is no result to invent for disjoint approximations. -/
+class Meet (α : Type) where
+  meets : α → α → Prop
+  inter : (x y : α) → meets x y → α
+
+/-- Approximations of a common value meet, and their intersection approximates it -/
+class ApproxInter (α 𝕜 : Type) [Meet α] [Approx α 𝕜] : Prop where
+  meets_of_approx : ∀ {x y : α} {a : 𝕜}, approx x a → approx y a → Meet.meets x y
+  approx_inter : ∀ {x y : α} {a : 𝕜} (h : Meet.meets x y), approx x a → approx y a →
+    approx (Meet.inter x y h) a
 
 export ApproxInter (approx_inter)
 

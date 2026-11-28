@@ -25,6 +25,9 @@ and `x`, which is `-1/(p x)`:
 
 The residual `1 - y p` is evaluated at the point `p`, so the width of `x` enters only multiplied by
 this small residual.
+
+`Series.inv` takes a proof that its argument approximates something invertible (`Series.HasInv`),
+since the Newton solve intersects enclosures and needs to know that they meet.
 -/
 
 @[expose] public section
@@ -48,10 +51,10 @@ lemma dslope_one_div {𝕜 : Type} [NontriviallyNormedField 𝕜] {a b : 𝕜} (
 def inv_newton (y : Series α) (i : α) : Newton α where
   order := y.order
   start := i
-  step x := x * (.const 2 x.order - x * y)
-  tight p x := p + x * (.const 1 x.order - y * p)
-  order_step f le := by simp [le]
-  order_tight p x po le := by simp [po, le]
+  step x _ := x * (.const 2 x.order - x * y)
+  tight p x _ := p + x * (.const 1 x.order - y * p)
+  order_step f _ le := by simp [le]
+  order_tight p x _ po le := by simp [po, le]
 
 /-- Newton iteration for series inversion is correct -/
 lemma valid_inv_newton {y : Series α} {y' : 𝕜 → 𝕜} (ay : approx y y') {i : α}
@@ -67,7 +70,7 @@ lemma valid_inv_newton {y : Series α} {y' : 𝕜 → 𝕜} (ay : approx y y') {
   f0 := by simp [y0]
   start := by simp [inv_newton, ai]
   step := by
-    intro x x' xy ax o0 ole
+    intro x x' _ xy ax o0 ole
     unfold newton_step_fun
     simp only [inv_newton, one_div, deriv_inv', div_neg, div_inv_eq_mul, sub_mul, neg_sub]
     have e : (x' * (2 - x' * y')) =ᶠ[𝓝 0]
@@ -79,7 +82,7 @@ lemma valid_inv_newton {y : Series α} {y' : 𝕜 → 𝕜} (ay : approx y y') {
     refine Series.congr_right_of_eventuallyEq ?_ e.symm
     approx
   tight := by
-    intro p x p' x' ap p0 ax x0 po xo xle fx
+    intro p x p' x' _ ap p0 ax x0 po xo xle fx
     simp only [inv_newton] at xle
     have px : p' 0 = x' 0 := p0.trans x0.symm
     have x0' : x' 0 ≠ 0 := by simp [x0, y0]
@@ -104,30 +107,47 @@ lemma valid_inv_newton {y : Series α} {y' : 𝕜 → 𝕜} (ay : approx y y') {
       approx
     · simp [inv_newton, po, xle]
 
+/-- What `Series.inv y i` needs to know: `y` approximates something with nonzero constant term, and
+`i` approximates the inverse of that term. The field is hidden inside the `Prop`, so that it does
+not become an argument of the computation. -/
+inductive Series.HasInv (y : Series α) (i : α) : Prop where
+  | intro {𝕜 : Type} [RCLike 𝕜] [ApproxSeries α 𝕜] {y' : 𝕜 → 𝕜} (ay : approx y y')
+      (y0 : y' 0 ≠ 0) (ai : approx i (y' 0)⁻¹) : HasInv y i
+
+omit [RCLike 𝕜] [ApproxSeries α 𝕜] in
+lemma Series.HasInv.isValid {y : Series α} {i : α} (h : y.HasInv i) (yo : y.order ≠ 0) :
+    (inv_newton y i).IsValid := by
+  obtain ⟨ay, y0, ai⟩ := h
+  exact (valid_inv_newton ay yo y0 ai).isValid
+
 /-- Series inversion using Newton's method. We allow passing in an arbitrary constant term to
 support `ℕ` series in the monic case. -/
-def Series.inv (y : Series α) (i : α) : Series α :=
-  (inv_newton y i).solve y.order
+def Series.inv (y : Series α) (i : α) (h : y.HasInv i) : Series α :=
+  if yo : y.order = 0 then y else
+  (inv_newton y i).solve (h.isValid yo) y.order (le_refl _)
+
+omit [RCLike 𝕜] [ApproxSeries α 𝕜] in
+@[simp] lemma Series.order_inv (y : Series α) (i : α) (h : y.HasInv i) :
+    (y.inv i h).order = y.order := by
+  rw [inv]
+  split_ifs
+  · rfl
+  · exact Newton.order_solve
 
 /-- Series inversion is conservative -/
-lemma Series.approx_inv {y : Series α} {y' : 𝕜 → 𝕜} {i : α} (ay : approx y y')
-    (ai : approx i (y' 0)⁻¹) (y0 : y' 0 ≠ 0) : approx (Series.inv y i) y'⁻¹ := by
+lemma Series.approx_inv {y : Series α} {y' : 𝕜 → 𝕜} {i : α} {h : y.HasInv i} (ay : approx y y')
+    (ai : approx i (y' 0)⁻¹) (y0 : y' 0 ≠ 0) : approx (Series.inv y i h) y'⁻¹ := by
   by_cases yo : y.order = 0
   · apply Series.approx_of_order_eq_zero
-    rw [inv, Newton.order_solve, yo]
-    simp only [yo, zero_le]
+    rw [order_inv, yo]
   have dy := Series.contDiffAt_of_approx ay yo
   have dy' : ∀ i < y.order, ContDiffAt 𝕜 i y' 0 := by
     intro i lt
     exact dy.of_le (by norm_cast; omega)
   have dyi : ∀ i < y.order, ContDiffAt 𝕜 i y'⁻¹ 0 := fun i lt ↦ (dy' i lt).inv y0
+  simp only [inv, yo, ↓reduceDIte]
   apply (valid_inv_newton ay yo y0 ai).approx_exact
-  · simp only [inv_newton, le_refl]
   · simp
   · exact dyi
   · simp only [Pi.inv_apply, div_inv_eq_mul, one_mul]
     exact SeriesEq.refl dy'
-
-@[simp] lemma Series.order_inv (y : Series α) (i : α) : (y.inv i).order = y.order := by
-  rw [inv, Newton.order_solve]
-  simp only [inv_newton, le_refl]

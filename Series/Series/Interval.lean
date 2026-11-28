@@ -17,12 +17,15 @@ def Interval.mid (x : Interval) : Interval :=
 
 instance : SeriesScalar Interval where
   mid := Interval.mid
+  meets x y := ∃ a : ℝ, approx x a ∧ approx y a
+  inter := Interval.inter
   seriesMul := Series.imul
   order_seriesMul := Series.order_imul
 
 instance : ApproxSeries Interval ℝ where
   approx_mid _ := ⟨_, Interval.lo_mem⟩
-  approx_inter := Interval.approx_inter'
+  meets_of_approx ax ay := ⟨_, ax, ay⟩
+  approx_inter _ := Interval.approx_inter
   approx_seriesMul := Series.approx_imul
 
 instance : ApproxSeries Interval ℂ where
@@ -30,5 +33,6 @@ instance : ApproxSeries Interval ℂ where
     refine ⟨?_, Complex.ofReal_im _⟩
     rw [Complex.ofReal_re]
     exact Interval.lo_mem (x := Interval.mid x)⟩
-  approx_inter ax ay := ⟨Interval.approx_inter' ax.1 ay.1, ax.2⟩
+  meets_of_approx ax ay := ⟨_, ax.1, ay.1⟩
+  approx_inter _ ax ay := ⟨Interval.approx_inter ax.1 ay.1, ax.2⟩
   approx_seriesMul := Series.approx_imul_complex

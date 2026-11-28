@@ -26,8 +26,17 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
   at fixed order by an interval Newton step from a point series (`Series.mid`). `Newton.Valid.tight`
   asks only that `tight` preserves solutions; `Newton.approx_of_newton_tight` proves that for
   anything that approximates `newton_tight_fun`. A solver without a `tight` gets the identity, and
-  its `Valid.tight` is `by intros; assumption`. `solve` keeps `tight p x ∩ x`, and skips the
-  tightening for exact scalars (`Mid.isExact`).
+  its `Valid.tight` is `by intros; assumption`. `solve` keeps the intersection of `tight p x` and
+  `x`, and skips the tightening for exact scalars (`Mid.isExact`).
+- Intersection takes a proof that its arguments meet (`Meet.inter`, `Series.inter`); there is no
+  fallback value for disjoint enclosures. So the computation carries proofs: `Newton.solve` takes
+  `IsValid` and threads the invariant `Encloses` through its recursion, `Series.inv` takes `HasInv`,
+  `Series.sqrt` takes `Monic`, and a `Newton` states what its `step` and `tight` need of their
+  arguments as `good` and `good2`.
+- These proof arguments are inductive `Prop`s that hide the field and the approximation instances
+  (`∃`-style), and the invariants hold for all instances (`∀`-style). Do not give a computable
+  definition an `[ApproxSeries α ℂ]` or `[RCLike 𝕜]` argument: for exact scalars these instances
+  are built from `ℂ`'s noncomputable field, and `native_decide` then fails to compile.
 - Multiplication is a field of `SeriesScalar` (`seriesMul`, in `Series/Series/Scalar.lean`) that
   defaults to Karatsuba. `Interval` overrides it with `Series.imul` (`IntervalMul.lean`): exact dyadic
   midpoints multiplied by Karatsuba, plus a radius bound, because Karatsuba on intervals is slack.

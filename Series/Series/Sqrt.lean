@@ -22,6 +22,10 @@ and `x`, which is `p + x`:
   `p - (p^2 - y) / (p + x) = p - ((p^2 - y) / ((p + x) / 2)) / 2`
 
 where `(p + x) / 2` is again monic.
+
+`Series.sqrt` takes a proof that its argument approximates something monic (`Series.Monic`), since
+the Newton solve intersects enclosures and needs to know that they meet. The solver's `good` and
+`good2` say that the series we invert have inverses.
 -/
 
 @[expose] public section
@@ -29,17 +33,25 @@ where `(p + x) / 2` is again monic.
 open Set
 open scoped ContDiff Topology
 
-variable {α : Type} [SeriesScalar α] [ApproxSeries α ℂ] [Div2 α] [Div2Zero α] [ApproxDiv2 α ℂ]
+variable {α : Type} [SeriesScalar α] [Div2 α] [Div2Zero α]
 variable {𝕜 : Type} [NontriviallyNormedField 𝕜]
+
+/-- What `Series.sqrt y` needs to know: `y` approximates something monic. The approximation
+instances are hidden inside the `Prop`, so that they do not become arguments of the computation. -/
+inductive Series.Monic (y : Series α) : Prop where
+  | intro [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] {y' : ℂ → ℂ} (ay : approx y y') (y0 : y' 0 = 1) :
+      Monic y
 
 /-- Newton iteration for monic series square root -/
 def sqrt_newton (y : Series α) : Newton α where
   order := y.order
   start := 1
-  step x := div2 (x + y * x.inv 1)
-  tight p x := p - div2 ((p * p - y) * (div2 (p + x)).inv 1)
-  order_step f le := by simp; omega
-  order_tight p x po le := by simp [po]; omega
+  good x := x.HasInv 1
+  good2 p x := (div2 (p + x)).HasInv 1
+  step x g := div2 (x + y * x.inv 1 g)
+  tight p x g := p - div2 ((p * p - y) * (div2 (p + x)).inv 1 g)
+  order_step f _ le := by simp; omega
+  order_tight p x _ po le := by simp [po]; omega
 
 @[simp] lemma pow_two_div_self {x : 𝕜} : x ^ 2 / x = x := by
   simp only [pow_two, mul_self_div_self]
@@ -52,6 +64,8 @@ lemma dslope_sq {a b : 𝕜} : dslope (fun x : 𝕜 ↦ x ^ 2) a b = a + b := by
     have ne : b - a ≠ 0 := sub_ne_zero.mpr ba
     field_simp
     ring
+
+variable [ApproxSeries α ℂ] [ApproxDiv2 α ℂ]
 
 /-- Newton iteration for series square root is correct -/
 lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
@@ -66,8 +80,15 @@ lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
   fc := by simp [y0]
   f0 := by simp
   start := by simp [sqrt_newton]
+  good x0 ax _ _ := ⟨ax, by simp [x0], by simp [x0]⟩
+  good2 {p x p' x'} ap p0 ax x0 _ _ _ := by
+    refine .intro (y' := fun z ↦ div2 (p' z + x' z)) (approx_div2 (approx_add ap ax)) ?_ ?_
+    · simp only [p0, x0, div2_eq_mul]
+      norm_num
+    · simp only [p0, x0, div2_eq_mul]
+      norm_num
   step := by
-    intro x x' xy ax o0 ole
+    intro x x' g xy ax o0 ole
     unfold newton_step_fun
     simp only [sqrt_newton, differentiableAt_fun_id, deriv_fun_pow, Nat.cast_ofNat,
       Nat.add_one_sub_one, pow_one, mul_comm (2 : ℂ), deriv_id'', mul_one, sub_div _ _ (_ * _),
@@ -78,7 +99,7 @@ lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
     refine approx_div2 (approx_add ax (approx_mul ay ?_))
     exact Series.approx_inv ax (by simp [xy]) (by simp [xy])
   tight := by
-    intro p x p' x' ap p0 ax x0 po xo xle fx
+    intro p x p' x' g ap p0 ax x0 po xo xle fx
     simp only [sqrt_newton] at xle
     have px : p' 0 = x' 0 := p0.trans x0.symm
     have dp : ContDiffAt ℂ (x.order - 1) p' 0 := po ▸ Series.contDiffAt_of_approx ap (po ▸ xo)
@@ -107,24 +128,36 @@ lemma valid_sqrt_newton {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
         norm_num
     · simp [sqrt_newton, po]
 
-/-- Monic series square root using Newton's method -/
-def Series.sqrt (y : Series α) : Series α :=
-  (sqrt_newton y).solve y.order
+omit [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] in
+lemma Series.Monic.isValid {y : Series α} (h : y.Monic) (yo : y.order ≠ 0) :
+    (sqrt_newton y).IsValid := by
+  obtain ⟨ay, y0⟩ := h
+  exact (valid_sqrt_newton ay yo y0).isValid
 
-/-- Series inversion is conservative -/
-lemma Series.approx_sqrt {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
-    (y0 : y' 0 = 1) : approx y.sqrt (Complex.sqrt ∘ y') := by
+/-- Monic series square root using Newton's method -/
+def Series.sqrt (y : Series α) (h : y.Monic) : Series α :=
+  if yo : y.order = 0 then y else
+  (sqrt_newton y).solve (h.isValid yo) y.order (le_refl _)
+
+omit [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] in
+@[simp] lemma Series.order_sqrt (y : Series α) (h : y.Monic) : (y.sqrt h).order = y.order := by
+  rw [sqrt]
+  split_ifs
+  · rfl
+  · exact Newton.order_solve
+
+/-- Series square root is conservative -/
+lemma Series.approx_sqrt {y : Series α} {y' : ℂ → ℂ} {h : y.Monic} (ay : approx y y')
+    (y0 : y' 0 = 1) : approx (y.sqrt h) (Complex.sqrt ∘ y') := by
   by_cases yo : y.order = 0
   · apply Series.approx_of_order_eq_zero
-    rw [sqrt, Newton.order_solve, yo]
-    simp only [yo, zero_le]
+    rw [order_sqrt, yo]
   have dy := Series.contDiffAt_of_approx ay yo
   have dy' : ∀ i < y.order, ContDiffAt ℂ i y' 0 := by
     intro i lt
     exact dy.of_le (by norm_cast; omega)
-  have dyi : ∀ i < y.order, ContDiffAt ℂ i y'⁻¹ 0 := fun i lt ↦ (dy' i lt).inv (by simp [y0])
+  simp only [sqrt, yo, ↓reduceDIte]
   apply (valid_sqrt_newton ay yo y0).approx_exact
-  · simp only [sqrt_newton, le_refl]
   · simp only [Function.comp_apply, y0, Complex.sqrt_one]
   · intro i lt
     refine (ContDiffAt.csqrt ?_).comp _ (dy' i lt)
@@ -132,6 +165,8 @@ lemma Series.approx_sqrt {y : Series α} {y' : ℂ → ℂ} (ay : approx y y')
   · simp only [Function.comp_apply, Complex.sq_sqrt]
     exact SeriesEq.refl dy'
 
-omit [ApproxSeries α ℂ] [Div2Zero α] [ApproxDiv2 α ℂ] in
-@[simp] lemma Series.order_sqrt (p : Series α) : (p.sqrt).order = p.order := by
-  simp only [sqrt, sqrt_newton, le_refl, Newton.order_solve]
+omit [ApproxSeries α ℂ] [ApproxDiv2 α ℂ] in
+/-- Square roots of monic series have inverses -/
+lemma Series.Monic.hasInv_sqrt {y : Series α} (h : y.Monic) : (y.sqrt h).HasInv 1 := by
+  obtain ⟨ay, y0⟩ := h
+  exact ⟨approx_sqrt ay y0, by simp [y0], by simp [y0]⟩
