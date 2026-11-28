@@ -16,5 +16,8 @@ variable {𝕜 : Type} [NontriviallyNormedField 𝕜] [CharZero 𝕜]
 
 instance : SeriesScalar ℚ where
   mid x := x
+  isExact := true
+  inter x _ := x
 instance : ApproxSeries ℚ 𝕜 where
-  approx_mid x := ⟨_, rfl⟩
+  approx_mid _ := ⟨_, rfl⟩
+  approx_inter ax _ := ax

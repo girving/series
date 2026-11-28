@@ -31,7 +31,9 @@ and every doubling loses precision. We therefore split each doubling into two st
    Its width is the roundoff in `f p - y` plus a second order term.
 
 All we require of `tight` is that it preserves solutions: if `x` encloses a solution then so does
-`tight p x`. It defaults to `fun _ x ↦ x`, which recovers plain Newton.
+`tight p x`. It defaults to `fun _ x ↦ x`, which recovers plain Newton. Since `x` also encloses the
+solution, we keep the intersection `tight p x ∩ x`. Exact scalars (`Mid.isExact`) skip the
+tightening step, which could not improve them.
 -/
 
 @[expose] public section
@@ -61,20 +63,21 @@ variable [Approx α 𝕜] {j k : ℕ} {n : Newton α} {f : 𝕜 → 𝕜 → �
 attribute [simp] Newton.order_step
 
 /-- Solve an equation via power series Newton's method -/
-def solve [Mid α] (n : Newton α) (k : ℕ) : Series α :=
+def solve [Mid α] [Inter α] (n : Newton α) (k : ℕ) : Series α :=
   if k ≤ 1 then .const n.start k else
   let x := n.step ((n.solve (k ⌈/⌉ 2)).withOrder k)
-  n.tight (x.mid n.start) x
+  if Mid.isExact α then x else n.tight (x.mid n.start) x ∩ x
   termination_by k
   decreasing_by simp only [Nat.ceilDiv_eq_add_pred_div, Nat.add_one_sub_one]; omega
 
 /-- `solve` achieves the desired order -/
-@[simp] lemma order_solve [Mid α] (le : k ≤ n.order) : (n.solve k).order = k := by
+@[simp] lemma order_solve [Mid α] [Inter α] (le : k ≤ n.order) : (n.solve k).order = k := by
   rw [solve]
-  split_ifs with c
+  split_ifs with c e
   · simp
+  · rw [order_step] <;> simp [le]
   · simp only
-    rw [order_tight, order_step] <;> simp [le]
+    rw [Series.order_inter, order_tight, order_step] <;> simp [le]
 
 /-- Validity of a Newton iteration -/
 structure Valid (n : Newton α) (f : 𝕜 → 𝕜 → 𝕜) (y : 𝕜 → 𝕜) (c : 𝕜) : Prop where
@@ -135,13 +138,15 @@ lemma Valid.exact_solve_correct (v : Valid n f y c) (jk : j ≤ n.order) :
         omega
 
 /-- Newton solves approximate any solution to the equation -/
-lemma Valid.approx_exact [Mid α] [ApproxZero α 𝕜] [ApproxMid α 𝕜] (v : n.Valid f y c) (jk : j ≤ n.order) {x : 𝕜 → 𝕜}
+lemma Valid.approx_exact [Mid α] [Inter α] [ApproxZero α 𝕜] [ApproxZeroIff α 𝕜] [ApproxMid α 𝕜]
+    [ApproxInter α 𝕜] (v : n.Valid f y c) (jk : j ≤ n.order) {x : 𝕜 → 𝕜}
     (x0 : x 0 = c) (dx : ∀ i < j, ContDiffAt 𝕜 i x 0) (fx : (fun z ↦ f z (x z)) =ˢ[j] y) :
     approx (n.solve j) x := by
   induction' j using Nat.strong_induction_on with j h generalizing x
   rw [solve]
-  split_ifs with j1
-  · intro i lt
+  by_cases j1 : j ≤ 1
+  · simp only [j1, ↓reduceIte]
+    intro i lt
     simp only [Series.order_const] at lt
     have i0 : i = 0 := by omega
     have j0 : j ≠ 0 := by omega
@@ -149,7 +154,8 @@ lemma Valid.approx_exact [Mid α] [ApproxZero α 𝕜] [ApproxMid α 𝕜] (v : 
     simp only [i0, CharP.cast_eq_zero, Series.extend_const, ne_eq, j0, not_false_eq_true, and_self,
       ↓reduceIte, series_coeff_zero']
     exact ⟨dx _ (by omega), x0 ▸ v.start⟩
-  · generalize hi : j ⌈/⌉ 2 = i
+  · simp only [j1, ↓reduceIte]
+    generalize hi : j ⌈/⌉ 2 = i
     simp only [Nat.ceilDiv_eq_add_pred_div] at hi
     have ij : i < j := by omega
     have i1 : 1 ≤ i := by omega
@@ -188,9 +194,12 @@ lemma Valid.approx_exact [Mid α] [ApproxZero α 𝕜] [ApproxMid α 𝕜] (v : 
           norm_cast
           exact le_trans jk (by simp [add_assoc])
       · exact so.le
-    obtain ⟨p, ap, p0⟩ := Series.exists_approx_mid (x := n.step (u.withOrder j)) v.start
-      (by omega)
-    exact v.tight ap p0 ax x0 (by simp) (by omega) (by omega) (by rw [so]; exact fx)
+    split_ifs
+    · exact ax
+    · obtain ⟨p, ap, p0⟩ := Series.exists_approx_mid (x := n.step (u.withOrder j)) v.start
+        (by omega)
+      exact Series.approx_inter
+        (v.tight ap p0 ax x0 (by simp) (by omega) (by omega) (by rw [so]; exact fx)) ax
 
 /-- The intended `tight`: anything approximating the interval Newton step approximates solutions -/
 lemma approx_of_newton_tight {t : Series α} {p' x' : 𝕜 → 𝕜}

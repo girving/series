@@ -7,10 +7,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "8a9fc99469557da277f310e7736fb66f0b37fa31",
+   "rev": "9739350aaaf491d5f6dbbc41ecc44444792f0959",
    "name": "interval",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "8a9fc99469557da277f310e7736fb66f0b37fa31",
+   "inputRev": "9739350aaaf491d5f6dbbc41ecc44444792f0959",
    "inherited": false,
    "configFile": "lakefile.toml"
   },

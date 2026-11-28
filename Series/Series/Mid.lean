@@ -4,7 +4,7 @@ public import Series.Analysis.Trunc
 public import Series.Series.Basic
 
 /-!
-# Point series inside series enclosures
+# Point series inside series enclosures, and intersections of enclosures
 
 Interval Newton steps evaluate the function at a point inside the current enclosure, and only the
 slope on the whole enclosure (see `Series.Analysis.Newton`). For this we need a way to pick a thin
@@ -77,5 +77,46 @@ lemma exists_approx_mid [Approx α 𝕜] [ApproxZero α 𝕜] [ApproxMid α 𝕜
     · intro h
       simp only [Finset.mem_range, not_lt, nonpos_iff_eq_zero] at h
       exact (o h).elim
+
+/-!
+### Intersection of two enclosures of the same function
+-/
+
+variable [Inter α]
+
+/-- Coefficientwise intersection. A coefficient that either series leaves implicit is exactly zero,
+so it stays implicit. -/
+instance : Inter (Series α) where
+  inter x y := ⟨Array.zipWith (· ∩ ·) x.c y.c, min x.order y.order, by
+    simp only [Array.size_zipWith]
+    exact min_le_min x.le y.le⟩
+
+omit [Mid α] in
+lemma inter_def (x y : Series α) : x ∩ y = ⟨Array.zipWith (· ∩ ·) x.c y.c, min x.order y.order, by
+    simp only [Array.size_zipWith]
+    exact min_le_min x.le y.le⟩ := rfl
+
+omit [Mid α] in
+@[simp] lemma order_inter (x y : Series α) : (x ∩ y).order = min x.order y.order := rfl
+
+omit [Mid α] [CharZero 𝕜] in
+/-- Series intersection is conservative -/
+lemma approx_inter [Approx α 𝕜] [ApproxZero α 𝕜] [ApproxZeroIff α 𝕜] [ApproxInter α 𝕜]
+    {x y : Series α} {f : 𝕜 → 𝕜} (ax : approx x f) (ay : approx y f) : approx (x ∩ y) f := by
+  intro i lt
+  simp only [order_inter, lt_min_iff] at lt
+  obtain ⟨d, ax⟩ := ax i lt.1
+  obtain ⟨_, ay⟩ := ay i lt.2
+  refine ⟨d, ?_⟩
+  simp only [extend_def, Array.extend_def, inter_def, Array.size_zipWith, lt_min_iff] at ax ay ⊢
+  by_cases hx : i < x.c.size
+  · by_cases hy : i < y.c.size
+    · simpa only [hx, hy, and_self, ↓reduceDIte, Array.getElem_zipWith] using
+        ApproxInter.approx_inter (by simpa only [hx, ↓reduceDIte] using ax)
+          (by simpa only [hy, ↓reduceDIte] using ay)
+    · simp only [hy, ↓reduceDIte, approx_zero_iff] at ay
+      simp only [hy, and_false, ↓reduceDIte, ay, approx_zero]
+  · simp only [hx, ↓reduceDIte, approx_zero_iff] at ax
+    simp only [hx, false_and, ↓reduceDIte, ax, approx_zero]
 
 end Series

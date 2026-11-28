@@ -19,9 +19,11 @@ instance : SeriesScalar Interval where
 
 instance : ApproxSeries Interval ℝ where
   approx_mid _ := ⟨_, Interval.lo_mem⟩
+  approx_inter := Interval.approx_inter'
 
 instance : ApproxSeries Interval ℂ where
   approx_mid x := ⟨((Interval.mid x).lo.val : ℂ), by
     refine ⟨?_, Complex.ofReal_im _⟩
     rw [Complex.ofReal_re]
     exact Interval.lo_mem (x := Interval.mid x)⟩
+  approx_inter ax ay := ⟨Interval.approx_inter' ax.1 ay.1, ax.2⟩

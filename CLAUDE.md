@@ -26,7 +26,8 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
   at fixed order by an interval Newton step from a point series (`Series.mid`). `Newton.Valid.tight`
   asks only that `tight` preserves solutions; `Newton.approx_of_newton_tight` proves that for
   anything that approximates `newton_tight_fun`. A solver without a `tight` gets the identity, and
-  its `Valid.tight` is `by intros; assumption`.
+  its `Valid.tight` is `by intros; assumption`. `solve` keeps `tight p x ∩ x`, and skips the
+  tightening for exact scalars (`Mid.isExact`).
 - `Series/Misc`: small extensions of core and Mathlib (`Array`, `Subarray`, `Polynomial`, `ENat`).
 
 ## Conventions
