@@ -3,12 +3,15 @@
  "packagesDir": ".lake/packages",
  "packages": [
   {
-   "type": "path",
+   "url": "https://github.com/girving/interval",
+   "type": "git",
+   "subDir": null,
    "scope": "",
+   "rev": "8a9fc99469557da277f310e7736fb66f0b37fa31",
    "name": "interval",
    "manifestFile": "lake-manifest.json",
+   "inputRev": "8a9fc99469557da277f310e7736fb66f0b37fa31",
    "inherited": false,
-   "dir": "../interval",
    "configFile": "lakefile.toml"
   },
   {
