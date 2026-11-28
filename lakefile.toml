@@ -14,7 +14,7 @@ rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
 [[require]]
 name = "interval"
 git = "https://github.com/girving/interval"
-rev = "9739350aaaf491d5f6dbbc41ecc44444792f0959"
+rev = "ce2d4378a4aad3c9501d0bd19d56e2d0a8decc1d"
 
 [[lean_lib]]
 name = "Series"
