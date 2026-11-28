@@ -1,5 +1,7 @@
-import Mathlib.Analysis.Calculus.DSlope
-import Series.Analysis.Coeff
+module
+
+public import Mathlib.Analysis.Calculus.DSlope
+public import Series.Analysis.Coeff
 
 /-!
 # Newton's method for power series
@@ -11,6 +13,8 @@ Newton's method for scalar equations `f x = 0` is
 Here we prove the necessary approximate result in a purely exact setting. `Series.Series.Newton`
 then uses this for computational purposes.
 -/
+
+@[expose] public section
 
 open Function (uncurry)
 open scoped Topology
@@ -57,7 +61,7 @@ lemma newton_step_quadratic {m : WithTop ℕ∞} (df : ContDiffAt 𝕜 m (uncurr
     simp [newton_step_fun, fx]
   have n1 : Sub.sub n 1 = n - 1 := rfl
   have dn : ContDiffAt 𝕜 (n - 1) (newton_step_fun f y x) 0 :=
-    df.newton_step df0 dx dy (by refine le_trans (add_le_add_right ?_ _) nm; norm_cast; simp)
+    df.newton_step df0 dx dy (by refine le_trans (add_le_add_left ?_ _) nm; norm_cast; simp)
   have dfx : ContDiffAt 𝕜 (n - 1) (fun z ↦ f z (x z)) 0 := by
     apply ContDiffAt.comp (g := uncurry f) (f := fun z ↦ (z, x z))
     · exact df.of_le (le_trans (by simp; norm_cast; omega) nm)
@@ -83,7 +87,7 @@ lemma newton_step_quadratic {m : WithTop ℕ∞} (df : ContDiffAt 𝕜 m (uncurr
       · fun_prop
     · apply ContDiffAt.pow
       apply ContDiffAt.comp (g := fun p : 𝕜 × 𝕜 ↦ deriv (f p.1) p.2) (f := fun z ↦ (z, x z))
-      · exact df.deriv_param (le_trans (add_le_add_right (by simp) _) nm)
+      · exact df.deriv_param (le_trans (add_le_add_left (by simp) _) nm)
       · fun_prop
     · simp [df0]
   have e : (fun z ↦ f z (newton_step_fun f y x z) - y z) =ᶠ[𝓝 0]

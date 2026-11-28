@@ -1,0 +1,36 @@
+# series
+
+Truncated power series arithmetic in Lean 4, proved conservative against Mathlib analysis, on top of
+[interval](https://github.com/girving/interval). README.md has the overview.
+
+## Building
+
+- Build with `stamp build` (all of `Series`) or `stamp build +Series.Series.Newton` (one module and
+  its imports). Do not install elan or run `lake` directly.
+- Mathlib comes prebuilt from stamp's store, so the pins must match a stored bundle: Lean
+  `v4.35.0`, Mathlib `56a005855ea17e0b0958f73ec801ae140b0a1679`. Change them only as a change of
+  their own.
+- `stamp deps fetch` prints where each dependency's source tree lives; grep Mathlib there.
+- Do not pipe `stamp build` into a command that exits early (`head`, `awk '{exit}'`): the build
+  hangs. Write the output to a file and filter that.
+- Every file is a Lean module: `module`, `public import`, then `@[expose] public section` after the
+  module docstring. stamp refuses non-module files.
+
+## Layout
+
+- `Series/Analysis`: exact mathematics about `series_coeff`, `=ˢ[n]` (series equality to order
+  `n`), smoothness, uniqueness of implicit solutions, and Newton steps. No computation.
+- `Series/Series`: the computable `Series α` type and its operations (`Mul` is Karatsuba, `Newton`
+  is the generic solver, `Inverse` and `Sqrt` are built on it), each with an `approx` lemma.
+- `Series/Misc`: small extensions of core and Mathlib (`Array`, `Subarray`, `Polynomial`, `ENat`).
+
+## Conventions
+
+- `approx x x'` (from interval's `Approx`) says the computed `x` conservatively approximates the
+  exact `x'`. A `Series α` approximates a function `𝕜 → 𝕜` when each coefficient below `order`
+  approximates the matching `series_coeff` at `0`, and the function is smooth enough there.
+- Series operations are generic over the scalar (`SeriesScalar α`, `ApproxSeries α 𝕜`): intervals,
+  `ℕ`, `ℚ`, dyadic rationals. Keep new operations free of division where the monic case allows it.
+- Before adding a lemma about derivatives, arrays or polynomials, search Mathlib: several lemmas
+  that used to live here have been upstreamed.
+- Follow the existing style: 100 columns, `fun x ↦`, `simp only [...]` in library proofs.

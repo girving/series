@@ -1,8 +1,12 @@
-import Interval.Approx.Approx
+module
+
+public import Interval.Approx.Approx
 
 /-!
 # Approx instances for functions
 -/
+
+@[expose] public section
 
 variable {α β β' : Type} [Approx β β']
 

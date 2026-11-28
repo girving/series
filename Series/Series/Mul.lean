@@ -1,12 +1,16 @@
-import Interval.Unbundled
-import Series.Misc.Pi
-import Series.Series.Basic
+module
+
+public import Interval.Unbundled
+public import Series.Misc.Pi
+public import Series.Series.Basic
 
 /-!
 # Multiplication of `Series`
 
 We use https://en.wikipedia.org/wiki/Karatsuba_algorithm.
 -/
+
+@[expose] public section
 
 open Finset (antidiagonal)
 open Polynomial (C X)
@@ -176,7 +180,7 @@ variable [CommRing α]
     intro a b ah g n fn gn i
     rw [Array.extend_eq_coeff_poly, h _ (by simp at fn; omega)]
   have ap : ∀ (f' : Subarray α) ah, (((f'.take ((n + 1) / 2)).add_helper
-      (f'.drop ((n + 1) / 2)) ah).toSubarray 0 (min f'.size ((n + 1) / 2))).poly =
+      (f'.drop ((n + 1) / 2)) ah).toSubarray 0 (min ((n + 1) / 2) f'.size)).poly =
       (f'.take ((n + 1) / 2)).poly + (f'.drop ((n + 1) / 2)).poly := by
     intro f' ah
     ext i
@@ -291,9 +295,9 @@ lemma Subarray.extend_karatsuba' : (f.karatsuba' g).extend = (f.poly * g.poly).c
   have e : min order (min order f.c.size + min order g.c.size - 1) =
       min order (f.c.size + g.c.size - 1) := by omega
   split_ifs with h
-  · simp only [ENat.coe_min_coe, Nat.min_eq_zero_iff, f0, or_false, g0, or_self] at h
-    simp only [h, CharP.cast_eq_zero, Polynomial.trunc_zero, mul_zero, zero_le, inf_of_le_right,
-      pow_zero, Polynomial.modByMonic_one]
+  · exfalso
+    simp only [← Array.size_eq_zero_iff] at h
+    omega
   ext i
   by_cases h : i < order
   · simp only [Polynomial.coeff_modByMnnic_X_pow, lt_min_iff, Polynomial.coeff_mul,
@@ -440,7 +444,7 @@ lemma Series.exact_mul {f g : Series α} {f' g' : 𝕜 → 𝕜}
       all_goals simp at fle gle ⊢
       all_goals omega
   · simp only [size_mul, size_exact, lt_min_iff,
-      apply_ite (f := fun x ↦ i < x), not_lt_zero', if_false_left, not_or] at lt
+      apply_ite (f := fun x ↦ i < x), not_lt_zero, ite_false_left, not_or] at lt
     obtain ⟨⟨fi,gi⟩,⟨fs0,gs0⟩,_,lt⟩ := lt
     simp only [exact, Array.extend_eq_coeff_poly, ← poly_def, poly_mul, Polynomial.coeff_trunc,
       lt_inf_iff, Polynomial.coeff_mul]
@@ -469,7 +473,7 @@ instance Series.instApproxMulFun [ApproxSeries α 𝕜] : ApproxMul (Series α) 
     · intro i le lt
       simp only [order_mul, lt_inf_iff] at lt
       rw [series_coeff_mul]
-      · simp only [size_mul, apply_ite (f := fun x ↦ x ≤ i), zero_le, if_true_left, not_or,
+      · simp only [size_mul, apply_ite (f := fun x ↦ x ≤ i), zero_le, ite_true_left, not_or,
           and_imp, min_le_iff, min_le_iff, not_le.mpr lt.1, not_le.mpr lt.2,
           false_or] at le
         refine Finset.sum_eq_zero fun ⟨a,b⟩ m ↦ ?_
@@ -506,13 +510,13 @@ instance Series.instApproxMulFun [ApproxSeries α 𝕜] : ApproxMul (Series α) 
             simp only [Array.size_takeLt, ENat.coe_min_coe, lt_inf_iff] at lt
             have flt : i < f.order := lt_of_lt_of_le lt.1 (by order)
             simp only [Subarray.eq_extend, lt.1, flt, lt.2, exact, Array.extend_takeLt,
-              if_true, Array.extend_ofFn, lt_min_iff, true_and, dite_true, Nat.cast_lt]
+              ite_true, Array.extend_ofFn, lt_min_iff, true_and, dite_true, Nat.cast_lt]
             exact (fa i flt).2
           · refine ⟨by simp [← ho], fun i lt ↦ ?_⟩
             simp only [Array.size_takeLt, ENat.lt_min_coe_iff, Nat.cast_lt] at lt
             have glt : i < g.order := lt_of_lt_of_le lt.1 (by order)
             simp only [Subarray.eq_extend, lt.1, glt, lt.2, exact, Array.extend_takeLt,
-              if_true, Array.extend_ofFn, lt_min_iff, true_and, dite_true, Nat.cast_lt]
+              ite_true, Array.extend_ofFn, lt_min_iff, true_and, dite_true, Nat.cast_lt]
             exact (ga i glt).2
       · intro i lt; exact (fa i lt).1
       · intro i lt; exact (ga i lt).1

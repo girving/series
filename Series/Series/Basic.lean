@@ -1,15 +1,19 @@
-import Interval.Approx.Approx
-import Interval.Unbundled
-import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
-import Series.Analysis.Coeff
-import Series.Analysis.Trunc
-import Series.Misc.Array
-import Series.Misc.Polynomial
-import Series.Misc.ENat
+module
+
+public import Interval.Approx.Approx
+public import Interval.Unbundled
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
+public import Series.Analysis.Coeff
+public import Series.Analysis.Trunc
+public import Series.Misc.Array
+public import Series.Misc.Polynomial
+public import Series.Misc.ENat
 
 /-!
 # Efficient truncated formal power series computations
 -/
+
+@[expose] public section
 
 open Polynomial (X)
 open Set
@@ -101,7 +105,7 @@ lemma contDiffAt_of_approx [Approx α E] {f : Series α} {f' : 𝕜 → E} (a : 
 lemma approx_of_order_eq_zero [Approx α E] {f : Series α} {f' : 𝕜 → E} (o0 : f.order = 0) :
     approx f f' := by
   intro i lt
-  simp only [o0, not_lt_zero'] at lt
+  simp only [o0, not_lt_zero] at lt
 
 /-!
 ### `nan`, the empty series, could be anything

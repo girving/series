@@ -1,12 +1,16 @@
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Definitions
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.GroupTheory.GroupAction.Ring
-import Series.Misc.Array
+module
+
+public import Mathlib.Algebra.Polynomial.Coeff
+public import Mathlib.Algebra.Polynomial.Degree.Operations
+public import Mathlib.Algebra.Polynomial.Div
+public import Mathlib.GroupTheory.GroupAction.Ring
+public import Series.Misc.Array
 
 /-!
 # Polynomial facts
 -/
+
+@[expose] public section
 
 variable {α β γ : Type}
 
@@ -181,7 +185,6 @@ lemma Polynomial.monomial_modByMnnic_X_pow (s : R) (a b : ℕ) :
   · simp only [mul_smul_comm, ← pow_add, Nat.add_sub_cancel' le, sub_self]
   · ring
   · omega
-  · apply monic_X_pow
 
 lemma Polynomial.const_modByMnnic_X_pow (s : R) (b : ℕ) :
     (C s %ₘ X ^ b) = if 0 < b then (C s : R[X]) else 0 := by
@@ -223,17 +226,21 @@ section Truncate
 variable {S : Type} [Semiring S]
 variable {f g : Subarray S} {x : S}
 
+open Classical in
 /-- Truncate a polynomial to order `n : ℕ∞`. For finite orders, this corresponds to `%ₘ X ^ n`. -/
-def Polynomial.trunc (f : S[X]) (n : ℕ∞) : S[X] :=
-  ⟨f.toFinsupp.filter fun k ↦ k < n⟩
+noncomputable def Polynomial.trunc (f : S[X]) (n : ℕ∞) : S[X] :=
+  ∑ i ∈ f.support.filter (fun k : ℕ ↦ (k : ℕ∞) < n), monomial i (f.coeff i)
 
 lemma Polynomial.coeff_trunc (f : S[X]) (n : ℕ∞) (i : ℕ) :
     (f.trunc n).coeff i = if i < n then f.coeff i else 0 := by
-  simp only [coeff, trunc, Finsupp.filter_apply]
+  classical
+  simp only [trunc, finsetSum_coeff, coeff_monomial, Finset.sum_ite_eq', Finset.mem_filter,
+    mem_support_iff]
+  by_cases h : (i : ℕ∞) < n <;> by_cases c : f.coeff i = 0 <;> simp [h, c]
 
 @[simp] lemma Polynomial.trunc_zero (f : S[X]) : f.trunc 0 = 0 := by
   ext i
-  simp only [coeff_trunc, ENat.not_lt_zero, ↓reduceIte, coeff_zero]
+  simp only [coeff_trunc, not_lt_zero, ↓reduceIte, coeff_zero]
 
 @[simp] lemma Polynomial.zero_trunc (n : ℕ∞) : (0 : S[X]).trunc n = 0 := by
   ext i

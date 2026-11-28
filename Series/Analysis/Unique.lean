@@ -1,6 +1,8 @@
-import Mathlib.Analysis.Calculus.Deriv.Prod
-import Series.Analysis.Coeff
-import Series.Misc.ENat
+module
+
+public import Mathlib.Analysis.Calculus.Deriv.Prod
+public import Series.Analysis.Coeff
+public import Series.Misc.ENat
 
 /-!
 # Nondegenerate power series equations have unique solutions
@@ -8,6 +10,8 @@ import Series.Misc.ENat
 We use the Faa di Bruno formula to show that nonlinear equations have unique power series solutions.
 Most of the work is adding a bit of theory about `OrderedFinpartition`.
 -/
+
+@[expose] public section
 
 open Classical
 open Function (uncurry)
@@ -47,12 +51,16 @@ lemma deriv_comp_param {f : 𝕜 → 𝕜 → 𝕜} {g : 𝕜 → 𝕜} {z : �
   have e : (fun z ↦ f z (g z)) = uncurry f ∘ fun z ↦ (z, g z) := by ext z; simp
   have e1 : (fun t ↦ f t (g z)) = uncurry f ∘ fun t ↦ (t, g z) := by ext t; simp
   have e2 : f z = uncurry f ∘ fun g ↦ (z, g) := by ext t; simp
-  rw [e, e1, e2, ← fderiv_deriv, ← fderiv_deriv, ← fderiv_deriv, fderiv_comp, fderiv_comp,
-    fderiv_comp]
-  · simp only [ContinuousLinearMap.coe_comp', Function.comp_apply, fderiv_eq_smul_deriv,
-      deriv_prodMk differentiableAt_fun_id dg, deriv_id'', one_smul,
-      deriv_prodMk differentiableAt_fun_id (differentiableAt_const _), deriv_const',
-      deriv_prodMk (differentiableAt_const _) differentiableAt_fun_id]
+  rw [e, e1, e2, ← fderiv_apply_one_eq_deriv, ← fderiv_apply_one_eq_deriv,
+    ← fderiv_apply_one_eq_deriv, fderiv_comp, fderiv_comp, fderiv_comp]
+  · have d0 : deriv (fun z ↦ (z, g z)) z = (1, deriv g z) :=
+      ((hasDerivAt_id' z).prodMk dg.hasDerivAt).deriv
+    have d1 : deriv (fun t : 𝕜 ↦ (t, g z)) z = (1, 0) :=
+      ((hasDerivAt_id' z).prodMk (hasDerivAt_const z (g z))).deriv
+    have d2 : deriv (fun t : 𝕜 ↦ (z, t)) (g z) = (0, 1) :=
+      ((hasDerivAt_const (g z) z).prodMk (hasDerivAt_id' (g z))).deriv
+    simp only [ContinuousLinearMap.coe_comp, Function.comp_apply, fderiv_eq_smul_deriv, d0, d1, d2,
+      one_smul]
     rw [mul_comm _ (deriv g z), ← smul_eq_mul, ← ContinuousLinearMap.map_smul,
       ← ContinuousLinearMap.map_add]
     simp
@@ -97,7 +105,7 @@ lemma hasDerivAt_leading (df : ContDiffAt 𝕜 m (uncurry f) (c, gc)) (nm : n + 
       rw [add_comm (_ * _)]
       apply hasDerivAt_comp_param
       · exact df.differentiableAt (by norm_cast)
-      · exact dg.differentiableAt (by rfl)
+      · exact dg.differentiableAt one_ne_zero
   · simp only [n0, ↓reduceIte]
     set F : 𝕜 × 𝕜 × (Fin (n + 1) → 𝕜) → 𝕜 := fun p ↦
       (deriv (fun t ↦ deriv (f t) p.2.1) p.1 +
@@ -129,8 +137,8 @@ lemma hasDerivAt_leading (df : ContDiffAt 𝕜 m (uncurry f) (c, gc)) (nm : n + 
       · apply hasDerivAt_comp_param
         · exact ContDiffAt.differentiableAt (n := 1)
             (ContDiffAt.deriv' (n := 2) (df.of_le (by rfl)) (by fun_prop)
-            (by fun_prop) (by rfl)) (by rfl)
-        · exact dg.differentiableAt (by norm_cast; omega)
+            (by fun_prop) (by rfl)) one_ne_zero
+        · exact dg.differentiableAt (by norm_cast)
       · exact hasDerivAt_iteratedDeriv dg (by rfl)
 
 /-- Everything but the leading order term depends on low-order derivatives of `g` -/
@@ -185,15 +193,15 @@ lemma iteratedDeriv_comp_eq_leading_add {n : ℕ} (df : ContDiffAt 𝕜 m (uncur
       dg.eventually (by simp)] with w hL dF dg
     apply HasDerivAt.deriv
     simp only [F', ← iteratedDeriv_succ, Pi.add_def, ← add_assoc, iteratedDeriv_one,
-      Function.comp_def, Fin.val_succ, Fin.coe_castSucc]
+      Function.comp_def, Fin.val_succ, Fin.val_castSucc]
     apply hL.add
     by_cases n0 : n = 0
     · simp [n0, F0]; apply hasDerivAt_zero
     · simp only [n0, dite_false]
       apply HasFDerivAt.comp_hasDerivAt
-      · exact (dF.differentiableAt (by rfl)).hasFDerivAt
+      · exact (dF.differentiableAt one_ne_zero).hasFDerivAt
       · refine (hasDerivAt_id' _).prodMk (HasDerivAt.prodMk ?_ (hasDerivAt_pi.mpr fun i ↦ ?_))
-        · exact (dg.differentiableAt (by norm_cast; omega)).hasDerivAt
+        · exact (dg.differentiableAt (by norm_cast)).hasDerivAt
         · exact hasDerivAt_iteratedDeriv dg (by norm_cast; omega)
 
 /-- Low-order iterated derivatives of depend on low-order derivatives of `g`. This is a simplified

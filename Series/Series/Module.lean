@@ -1,11 +1,15 @@
-import Interval.Unbundled
-import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
-import Series.Series.Basic
-import Series.Series.Const
+module
+
+public import Interval.Unbundled
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
+public import Series.Series.Basic
+public import Series.Series.Const
 
 /-!
 # Module structure on `Series`
 -/
+
+@[expose] public section
 
 open Polynomial (X)
 open Set

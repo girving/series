@@ -1,5 +1,7 @@
-import Interval.Approx.Rat
-import Series.Series.Basic
+module
+
+public import Interval.Approx.Rat
+public import Series.Series.Basic
 
 /-!
 # Rationals approximate series computations over any field
@@ -7,6 +9,8 @@ import Series.Series.Basic
 We want to do power series computations over `ℚ`, where these approximate `ℂ` via field structure.
 This works because our `spray` series functions uses only field operations on scalars.
 -/
+
+@[expose] public section
 
 variable {𝕜 : Type} [NontriviallyNormedField 𝕜] [CharZero 𝕜]
 

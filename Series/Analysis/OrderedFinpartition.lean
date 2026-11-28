@@ -1,10 +1,14 @@
-import Mathlib.Analysis.Calculus.ContDiff.FaaDiBruno
+module
+
+public import Mathlib.Analysis.Calculus.ContDiff.FaaDiBruno
 
 /-!
 # `OrderedFinpartition` facts
 
 We write out some facts about the degenerate partition of the internal into a single part.
 -/
+
+@[expose] public section
 
 namespace OrderedFinpartition
 

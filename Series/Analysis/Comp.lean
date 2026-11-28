@@ -1,10 +1,14 @@
-import Mathlib.Analysis.Calculus.IteratedDeriv.FaaDiBruno
-import Series.Analysis.Coeff
-import Series.Analysis.Unique
+module
+
+public import Mathlib.Analysis.Calculus.IteratedDeriv.FaaDiBruno
+public import Series.Analysis.Coeff
+public import Series.Analysis.Unique
 
 /-!
 # Congruence of power series compositions
 -/
+
+@[expose] public section
 
 open Classical
 open Finset (antidiagonal)

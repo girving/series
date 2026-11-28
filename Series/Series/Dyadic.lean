@@ -1,5 +1,7 @@
-import Interval.Approx.Dyadic
-import Series.Series.Basic
+module
+
+public import Interval.Approx.Dyadic
+public import Series.Series.Basic
 
 /-!
 # Dyadic rationals approximate series computations over any field
@@ -7,6 +9,8 @@ import Series.Series.Basic
 We want to do power series computations over `Dyadic`, where these approximate `ℂ` as a ring.
 This works because our `spray` series functions uses only ring operation and `div2` on scalars.
 -/
+
+@[expose] public section
 
 variable {𝕜 : Type} [NontriviallyNormedField 𝕜] [CharZero 𝕜]
 

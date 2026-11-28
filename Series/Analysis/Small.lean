@@ -1,9 +1,13 @@
-import Mathlib.Analysis.Calculus.Taylor
-import Series.Analysis.RCLike
+module
+
+public import Mathlib.Analysis.Calculus.Taylor
+public import Series.Analysis.RCLike
 
 /-!
 # Low-order derivative zeros from smallness bounds
 -/
+
+@[expose] public section
 
 open Set
 open scoped ContDiff Topology

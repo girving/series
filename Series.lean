@@ -1,22 +1,25 @@
-import Series.Analysis.Coeff
-import Series.Analysis.ContDiff
-import Series.Analysis.Newton
-import Series.Analysis.RCLike
-import Series.Analysis.Small
-import Series.Analysis.Trunc
-import Series.Analysis.Unique
-import Series.Misc.Array
-import Series.Misc.List
-import Series.Misc.Sqrt
-import Series.Series.Basic
-import Series.Series.Const
-import Series.Series.Div2
-import Series.Series.Dyadic
-import Series.Series.Inverse
-import Series.Series.Module
-import Series.Series.Mul
-import Series.Series.Newton
-import Series.Series.Rat
-import Series.Series.Shift
-import Series.Series.Sqrt
-import Series.Series.Sum
+module
+
+public import Series.Analysis.Coeff
+public import Series.Analysis.ContDiff
+public import Series.Analysis.Newton
+public import Series.Analysis.RCLike
+public import Series.Analysis.Small
+public import Series.Analysis.Trunc
+public import Series.Analysis.Unique
+public import Series.Misc.Array
+public import Series.Misc.List
+public import Series.Misc.Sqrt
+public import Series.Series.Basic
+public import Series.Series.Const
+public import Series.Series.Div2
+public import Series.Series.Dyadic
+public import Series.Series.Inverse
+public import Series.Series.Module
+public import Series.Series.Mul
+public import Series.Series.Newton
+public import Series.Series.Rat
+public import Series.Series.Shift
+public import Series.Series.Sqrt
+public import Series.Series.Sum
+

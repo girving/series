@@ -1,6 +1,8 @@
-import Series.Series.Div2
-import Series.Series.Inverse
-import Series.Misc.Sqrt
+module
+
+public import Series.Series.Div2
+public import Series.Series.Inverse
+public import Series.Misc.Sqrt
 
 /-!
 # Multiply a series by a power of `z`
@@ -8,6 +10,8 @@ import Series.Misc.Sqrt
 For now we don't keep the newly created high-order derivatives. We could, but it is a more work to
 prove (along the lines of the proofs in `Series.Analysis.Small`), and we don't need it yet.
 -/
+
+@[expose] public section
 
 open Set
 open scoped ContDiff Topology

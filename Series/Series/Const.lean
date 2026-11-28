@@ -1,8 +1,12 @@
-import Series.Series.Basic
+module
+
+public import Series.Series.Basic
 
 /-!
 # Constants to arbitrary order
 -/
+
+@[expose] public section
 
 namespace Series
 

@@ -1,12 +1,16 @@
-import Mathlib.Analysis.Calculus.ContDiff.Defs
-import Mathlib.Data.ENat.Lattice
-import Mathlib.Tactic.Cases
+module
+
+public import Mathlib.Analysis.Calculus.ContDiff.Defs
+public import Mathlib.Data.ENat.Lattice
+public import Mathlib.Tactic.Cases
 
 /-!
 # ENat machinery: computable defs and lemmas
 
 Some Mathlib `ℕ∞` stuff is noncomputable, so we have to roll our own.
 -/
+
+@[expose] public section
 
 open scoped ContDiff ENat
 variable {α : Type}
@@ -28,53 +32,52 @@ def ENat.min_coe (x : ℕ∞) (y : ℕ) : ℕ := match x with
   | some x => min x y
   | ⊤ => y
 
-@[simp] lemma ENat.top_min_coe (x : ℕ) : (⊤ : ℕ∞).min_coe x = x := by
-  simp only [min_coe]
+@[simp] lemma ENat.top_min_coe (x : ℕ) : (⊤ : ℕ∞).min_coe x = x := rfl
 
-@[simp] lemma ENat.coe_min_coe (x y : ℕ) : (x : ℕ∞).min_coe y = min x y := by
-  simp only [min_coe]
+@[simp] lemma ENat.coe_min_coe (x y : ℕ) : (x : ℕ∞).min_coe y = min x y := rfl
 
 @[simp] lemma ENat.min_coe_le_left (x : ℕ∞) (y : ℕ) : x.min_coe y ≤ x := by
   induction' x with x
   · simp only [le_top]
-  · simp only [min_coe, Nat.cast_le, inf_le_left]
+  · simp only [coe_min_coe, Nat.cast_le, inf_le_left]
 
 @[simp] lemma ENat.min_min_coe_right (x : ℕ∞) (y : ℕ) : min (x.min_coe y) y = x.min_coe y := by
   induction' x with x
   · simp only [top_min_coe, min_self]
-  · simp only [min_coe, inf_le_right, inf_of_le_left]
+  · simp only [coe_min_coe, inf_le_right, inf_of_le_left]
 
 @[simp] lemma ENat.min_min_coe_left (x : ℕ∞) (y : ℕ) : min y (x.min_coe y) = x.min_coe y := by
   induction' x with x
   · simp only [top_min_coe, min_self]
-  · simp only [min_coe, inf_le_right, inf_of_le_right]
+  · simp only [coe_min_coe, inf_le_right, inf_of_le_right]
 
 @[simp] lemma ENat.min_min_coe_le_left (x : ℕ∞) (y : ℕ) : min (x.min_coe y) y ≤ x := by
   induction' x with x
   · simp only [le_top]
-  · simp only [min_coe, inf_le_right, inf_of_le_left, Nat.cast_le, inf_le_left]
+  · simp only [coe_min_coe, inf_le_right, inf_of_le_left, Nat.cast_le, inf_le_left]
 
 @[simp] lemma ENat.lt_min_coe_iff (x : ℕ) (y : ℕ∞) (z : ℕ) : x < y.min_coe z ↔ x < y ∧ x < z := by
   induction' y with y
-  all_goals simp [min_coe]
+  all_goals simp
 
 @[simp] lemma ENat.min_coe_eq_zero_iff (x : ℕ∞) (y : ℕ) : x.min_coe y = 0 ↔ x = 0 ∨ y = 0 := by
   induction' x with x
-  all_goals simp [min_coe]
+  all_goals simp
 
-@[simp] lemma ENat.zero_min_coe (y : ℕ) : (0 : ℕ∞).min_coe y = 0 := by simp [min_coe]
+@[simp] lemma ENat.zero_min_coe (y : ℕ) : (0 : ℕ∞).min_coe y = 0 := by
+  rw [← Nat.cast_zero, coe_min_coe]; simp
 
 @[simp] lemma ENat.min_coe_zero (x : ℕ∞) : x.min_coe 0 = 0 := by
   induction' x with x
-  all_goals simp [min_coe]
+  all_goals simp
 
 lemma ENat.coe_lt_min_coe_iff (x : ℕ) (y : ℕ∞) (z : ℕ) : x < y.min_coe z ↔ x < y ∧ x < z := by
   induction' y with y
-  all_goals simp [min_coe]
+  all_goals simp
 
 @[simp] lemma ENat.min_coe_le_iff (x : ℕ∞) (y z : ℕ) : x.min_coe y ≤ z ↔ x ≤ z ∨ y ≤ z := by
   induction' x with x
-  all_goals simp [min_coe]
+  all_goals simp
 
 @[simp] lemma ENat.min_coe_coe (x y : ℕ) : min (x : ℕ∞) y = min x y := by
   simp only [min_def, Nat.cast_le, Nat.cast_ite]
@@ -83,7 +86,7 @@ lemma ENat.coe_lt_min_coe_iff (x : ℕ) (y : ℕ∞) (z : ℕ) : x < y.min_coe z
     x.min_coe (y.min_coe z) = (min x y).min_coe z := by
   induction' x with x
   all_goals induction' y with y
-  all_goals simp [min_coe]
+  all_goals simp
 
 lemma ENat.min_coe_eq_right {x : ℕ∞} {y : ℕ} (le : y ≤ x) : x.min_coe y = y := by
   induction' x with x
@@ -106,8 +109,7 @@ lemma ENat.lt_coe_iff_succ_le_coe (x : ℕ∞) (y : ℕ) : x < y ↔ x + 1 ≤ y
   induction' x with x; · simp
   induction' y with y; · simp
   norm_cast
-  rw [WithTop.add_le_add_iff_right]
-  simp
+  exact ENat.add_le_add_iff_right (by simp)
 
 @[simp] lemma ENat.cast_max (x y : ℕ) : ((max x y : ℕ) : ℕ∞) = max ↑x ↑y := by
   apply le_antisymm

@@ -1,11 +1,15 @@
-import Interval.Approx.Approx
-import Mathlib.Algebra.Order.Ring.Nat
-import Mathlib.Data.List.Forall2
-import Mathlib.Tactic.Cases
+module
+
+public import Interval.Approx.Approx
+public import Mathlib.Algebra.Order.Ring.Nat
+public import Mathlib.Data.List.Forall2
+public import Mathlib.Tactic.Cases
 
 /-!
 # List facts
 -/
+
+@[expose] public section
 
 variable {α β γ : Type}
 
@@ -35,7 +39,7 @@ instance : Approx (List α) (List β) where
 @[approx] lemma List.approx_getElem {f : List α} {f' : List β} {n : ℕ} {h : n < f.length}
     {h' : n < f'.length} (a : approx f f') : approx (f[n]'h) (f'[n]'h') := by
   induction' a with x x' f f' xa fa t generalizing n
-  · simp only [length_nil, not_lt_zero'] at h
+  · simp only [length_nil, not_lt_zero] at h
   · simp only [getElem_cons]
     split_ifs with n0
     · exact xa

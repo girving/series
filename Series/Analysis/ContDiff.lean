@@ -1,22 +1,26 @@
-import Mathlib.Analysis.Calculus.ContDiff.Basic
-import Mathlib.Analysis.Calculus.ContDiff.Operations
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.DSlope
-import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
-import Mathlib.Analysis.Calculus.ParametricIntegral
-import Mathlib.Analysis.RCLike.TangentCone
-import Mathlib.MeasureTheory.Function.SpecialFunctions.RCLike
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Tactic.Cases
-import Series.Misc.Bound
+module
+
+public import Mathlib.Analysis.Calculus.ContDiff.Basic
+public import Mathlib.Analysis.Calculus.ContDiff.Operations
+public import Mathlib.Analysis.Calculus.Deriv.Mul
+public import Mathlib.Analysis.Calculus.Deriv.Pow
+public import Mathlib.Analysis.Calculus.DSlope
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
+public import Mathlib.Analysis.Calculus.ParametricIntegral
+public import Mathlib.Analysis.RCLike.TangentCone
+public import Mathlib.MeasureTheory.Function.SpecialFunctions.RCLike
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+public import Mathlib.Tactic.Cases
+public import Series.Misc.Bound
 
 /-!
 # Continuous differentiability facts
 
 For lemmas about series coefficients, see `Coeff.lean`.
 -/
+
+@[expose] public section
 
 open Classical
 open Finset (antidiagonal)
@@ -38,16 +42,6 @@ variable {E : Type} [NormedAddCommGroup E] [NormedSpace 𝕜 E]
 variable {F : Type} [NormedAddCommGroup F] [NormedSpace 𝕜 F]
 variable {G : Type} [NormedAddCommGroup G] [NormedSpace 𝕜 G]
 
-lemma hasDerivAt_const_mul {x : 𝕜} (c : 𝕜) : HasDerivAt (fun (x : 𝕜) => c * x) c x := by
-  simpa only [mul_one] using (hasDerivAt_id' x).const_mul c
-
-lemma iteratedDeriv_const {n : ℕ} {x : 𝕜} {c : F} :
-    iteratedDeriv n (fun _ ↦ c) x = if n = 0 then c else 0 := by
-  induction' n with n h generalizing c
-  · simp only [iteratedDeriv_zero, ↓reduceIte]
-  · simp only [iteratedDeriv_succ', deriv_const', h, ite_self, Nat.add_eq_zero_iff, one_ne_zero,
-      and_false, ↓reduceIte]
-
 lemma ContDiffAt.comp_of_eq {f : E → F} {g : F → G} {n : WithTop ℕ∞} (x : E) {y : F}
     (hg : ContDiffAt 𝕜 n g y) (hf : ContDiffAt 𝕜 n f x) (yf : f x = y) :
     ContDiffAt 𝕜 n (g ∘ f) x := by
@@ -65,7 +59,7 @@ lemma ContDiffAt.comp_param {f : E → F} {g : E → F → G} {n : WithTop ℕ�
 lemma ContDiffAt.deriv' {f : F → 𝕜 → G} {g : E → F} {h : E → 𝕜} {a : E} {n m : WithTop ℕ∞}
     (df : ContDiffAt 𝕜 n (uncurry f) (g a, h a)) (dg : ContDiffAt 𝕜 n g a) (dh : ContDiffAt 𝕜 m h a)
     (le : m + 1 ≤ n) : ContDiffAt 𝕜 m (fun p : E ↦ _root_.deriv (f (g p)) (h p)) a := by
-  simp only [← fderiv_deriv]
+  simp only [← fderiv_apply_one_eq_deriv]
   refine ContDiffAt.clm_apply ?_ (by fun_prop)
   refine ContDiffAt.fderiv ?_ dh le
   have e : (uncurry fun x ↦ f (g x)) = uncurry f ∘ fun p ↦ (g p.1, p.2) := rfl
@@ -114,14 +108,14 @@ lemma ContDiffAt.deriv_param {f : E × 𝕜 → F} {a : E × 𝕜} {n m : WithTo
     ContDiffAt 𝕜 m (fun p : E × 𝕜 ↦ _root_.deriv (fun x ↦ f (p.1,x)) p.2) a := by
   rw [contDiffAt_iff_ne_infty]
   intro k km ki
-  replace df : ContDiffAt 𝕜 (k + 1) f a := df.of_le (le_trans (add_le_add_right km 1) le)
+  replace df : ContDiffAt 𝕜 (k + 1) f a := df.of_le (le_trans (by gcongr) le)
   have e : (fun p : E × 𝕜 ↦ _root_.deriv (fun x ↦ f (p.1,x)) p.2) =ᶠ[𝓝 a]
       fun p ↦ ContinuousLinearMap.apply 𝕜 F (0,1) (fderiv 𝕜 f p) := by
     filter_upwards [df.eventually (by simp [ki])] with b df
     have e : (fun x ↦ f (b.1, x)) = f ∘ (fun x ↦ (b.1, x)) := rfl
-    rw [← fderiv_deriv, e, fderiv_comp]
+    rw [← fderiv_apply_one_eq_deriv, e, fderiv_comp]
     · simp [(hasFDerivAt_prodMk_right (𝕜 := 𝕜) b.1 b.2).fderiv]
-    · exact df.differentiableAt le_add_self
+    · exact df.differentiableAt (by simp)
     · fun_prop
   apply ContDiffAt.congr_of_eventuallyEq ?_ e
   apply ContDiffAt.comp
@@ -157,39 +151,6 @@ lemma ContDiffAt.iteratedDeriv {f : 𝕜 → E} {x : 𝕜} {n m : WithTop ℕ∞
     iteratedDerivWithin n (fun _ : 𝕜 ↦ (0 : E)) t x = 0 := by
   apply iteratedDerivWithin_pi_zero
 
-@[simp] lemma iteratedDerivWithin_sum {f : α → 𝕜 → E} {s : Finset α} {t : Set 𝕜} {x : 𝕜} {n : ℕ}
-    (df : ∀ i ∈ s, ContDiffWithinAt 𝕜 n (f i) t x) (xt : x ∈ t) (ut : UniqueDiffOn 𝕜 t) :
-    iteratedDerivWithin n (fun x ↦ ∑ i ∈ s, f i x) t x =
-      ∑ i ∈ s, iteratedDerivWithin n (f i) t x := by
-  induction' s using Finset.induction with i s m h
-  · simp only [Finset.sum_empty, iteratedDerivWithin_fun_zero]
-  · simp only [Finset.sum_insert m]
-    simp only [Finset.mem_insert, forall_eq_or_imp] at df
-    rw [iteratedDerivWithin_fun_add xt ut df.1 (ContDiffWithinAt.sum df.2), h df.2]
-
-@[simp] lemma iteratedDeriv_sum {f : α → 𝕜 → E} {s : Finset α} {x : 𝕜} {n : ℕ}
-    (df : ∀ i ∈ s, ContDiffAt 𝕜 n (f i) x) :
-    iteratedDeriv n (fun x ↦ ∑ i ∈ s, f i x) x = ∑ i ∈ s, iteratedDeriv n (f i) x := by
-  simp only [← iteratedDerivWithin_univ]
-  apply iteratedDerivWithin_sum
-  · simpa only [contDiffWithinAt_univ]
-  · exact mem_univ _
-  · exact uniqueDiffOn_univ
-
-/-- Note that this requires the multiplier to be a field element, to avoid zero divisors -/
-lemma iteratedDeriv_mul_const {f : 𝕜 → 𝕜} {c : 𝕜} {a : 𝕜} {n : ℕ} :
-    iteratedDeriv n (fun x ↦ f x * a) c = iteratedDeriv n f c * a := by
-  induction' n with n h generalizing c
-  · simp only [iteratedDeriv_zero]
-  · have e : iteratedDeriv n (fun x ↦ f x * a) = fun x ↦ iteratedDeriv n f x * a := by
-      ext y; apply h
-    rw [iteratedDeriv_succ, e, deriv_mul_const_field, ← iteratedDeriv_succ]
-
-/-- Note that this requires the multiplier to be a field element, to avoid zero divisors -/
-lemma iteratedDeriv_const_mul' {f : 𝕜 → 𝕜} {c : 𝕜} {a : 𝕜} {n : ℕ} :
-    iteratedDeriv n (fun x ↦ a * f x) c = a * iteratedDeriv n f c := by
-  simp only [mul_comm a, iteratedDeriv_mul_const]
-
 lemma iteratedDeriv_monomial {x c : 𝕜} {n p : ℕ} :
     iteratedDeriv n (fun x ↦ (x - c) ^ p) x = p.descFactorial n * (x - c) ^ (p - n) := by
   induction' n with n h generalizing x
@@ -212,7 +173,7 @@ lemma hasDerivAt_iteratedDeriv {f : 𝕜 → E} {x : 𝕜} {n : ℕ} {m : WithTo
     HasDerivAt (iteratedDeriv n f) (iteratedDeriv (n + 1) f x) x := by
   simp only [iteratedDeriv_succ]
   apply DifferentiableAt.hasDerivAt
-  exact (df.iteratedDeriv (m := 1) (by simpa [add_comm] using le)).differentiableAt (by rfl)
+  exact (df.iteratedDeriv (m := 1) (by simpa [add_comm] using le)).differentiableAt one_ne_zero
 
 end Deriv
 
@@ -246,7 +207,7 @@ lemma ContinuousOn.integrableOn_of_compact_finite {f : F → G} {t : Set F} (fc 
     refine lt_of_le_of_lt (setLIntegral_mono_ae (g := fun _ ↦ .ofReal b) ?_ ?_) ?_
     · simp
     · filter_upwards with x m
-      rw [← ofReal_norm_eq_enorm]
+      rw [← ofReal_norm]
       bound
     · simp only [lintegral_const, MeasurableSet.univ, Measure.restrict_apply, univ_inter]
       finiteness
@@ -298,8 +259,9 @@ lemma ContDiffAt.setIntegral {f : E × F → G} {n : ℕ} {x : E} {t : Set F} {r
     set F' : E → E →L[𝕜] G := fun x ↦ ∫ y in t, f' (x,y) ∂μ
     refine ⟨F', ⟨closedBall x (r / 2), Metric.closedBall_mem_nhds _ (by bound), ?_⟩, ?_⟩
     · intro z zr
-      apply hasFDerivAt_integral_of_dominated_of_fderiv_le (bound := fun _ ↦ b) (ε := r / 2)
-        (F := fun x y ↦ f (x,y)) (F' := fun x y ↦ f' (x,y)) (μ := μ.restrict t) (by bound)
+      apply hasFDerivAt_integral_of_dominated_of_fderiv_le (bound := fun _ ↦ b)
+        (s := ball z (r / 2)) (F := fun x y ↦ f (x,y)) (F' := fun x y ↦ f' (x,y))
+        (μ := μ.restrict t) (Metric.ball_mem_nhds _ (by bound))
       · filter_upwards [Metric.closedBall_mem_nhds z (ε := r / 2) (by bound)] with w wr
         apply ContinuousOn.aestronglyMeasurable _ tc.measurableSet
         intro y yt
@@ -421,7 +383,7 @@ lemma aslope_eq_dslope [CompleteSpace F] {f : E × 𝕜 → F} {a : E × 𝕜} (
       apply HasDerivAt.const_smul
       apply HasDerivAt.scomp (g₁ := fb) (h := fun t ↦ y + t • z)
       · specialize ft t (Ioo_subset_Icc_self m)
-        exact (ft.differentiableAt (by rfl)).hasDerivAt
+        exact (ft.differentiableAt one_ne_zero).hasDerivAt
       · exact ((hasDerivAt_id _).smul_const _).const_add _
     simp only [one_smul, smul_smul, inv_mul_cancel₀ z0] at dg
     rw [intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le (by simp) _ dg]

@@ -1,9 +1,13 @@
-import Interval.Approx.Div2
-import Series.Series.Const
+module
+
+public import Interval.Approx.Div2
+public import Series.Series.Const
 
 /-!
 # Division by 2 for series
 -/
+
+@[expose] public section
 
 open Set
 open scoped ContDiff Topology

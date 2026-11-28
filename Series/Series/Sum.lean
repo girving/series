@@ -1,10 +1,14 @@
-import Series.Series.Basic
+module
+
+public import Series.Series.Basic
 
 /-!
 # Sums of series coefficients
 
 These are a bit awkward since we have to juggle `Array` and `Finset` sums.
 -/
+
+@[expose] public section
 
 variable {n : ℕ}
 variable {α' : Type} [NontriviallyNormedField α']
@@ -23,7 +27,7 @@ def Series.sum (f : Series α) (g : ℕ → α → β) : β :=
     approx (f.sum g) (∑ k ∈ Finset.range n, g' k (series_coeff k f' 0)) := by
   rw [← Finset.sum_subset (s₁ := Finset.range f.c.size) (s₂ := Finset.range n)
     (by simpa [fn] using f.le)]
-  · simp only [sum, ← Array.sum_eq_sum_toList, Array.toList_mapIdx]
+  · simp only [sum, ← Array.sum_toList, Array.toList_mapIdx]
     generalize hxs : f.c.toList = xs
     generalize hys : (fun k ↦ series_coeff k f' 0) = ys
     replace hys : ∀ k, series_coeff k f' 0 = ys k := by simp [← hys]
@@ -40,12 +44,12 @@ def Series.sum (f : Series α) (g : ℕ → α → β) : β :=
     · simp only [List.mapIdx_cons, List.sum_cons, List.length_cons, Finset.sum_range_succ',
         add_comm _ (g' _ _)]
       refine approx_add (ga _ _ _ ?_) ?_
-      · simpa using sa 0 (by simp)
+      · exact sa 0 (by simp)
       · apply h
         · intro k x x' a
           exact ga _ _ _ a
         · intro k lt
-          simpa using sa (k + 1) (by simp; omega)
+          exact sa (k + 1) (by simp; omega)
   · intro k lt m
     simp only [Finset.mem_range, not_lt] at lt m
     have z := (fa k (by simp [fn, lt])).2

@@ -1,8 +1,12 @@
-import Series.Analysis.Coeff
+module
+
+public import Series.Analysis.Coeff
 
 /-!
 # Truncate a function to low-order terms
 -/
+
+@[expose] public section
 
 open Set
 open scoped ContDiff Topology
@@ -28,23 +32,23 @@ require a smoothness assumption, which we prefer to leave out for now. -/
   simp only [series_coeff]
   split_ifs with lt
   · apply congr_arg₂ _ rfl ?_
-    rw [iteratedDeriv_sum (by fun_prop), Finset.sum_eq_single i]
-    · simp only [smul_eq_mul, ← mul_assoc, iteratedDeriv_mul_const, iteratedDeriv_monomial,
+    rw [iteratedDeriv_fun_sum (by fun_prop), Finset.sum_eq_single i]
+    · simp only [smul_eq_mul, ← mul_assoc, iteratedDeriv_mul_const_field, iteratedDeriv_monomial,
         Nat.descFactorial_self, sub_self, tsub_self, pow_zero, mul_one]
       rw [mul_inv_cancel₀, one_mul]
       simp only [ne_eq, Nat.cast_eq_zero, Nat.factorial_ne_zero, not_false_eq_true]
     · intro j jn ji
-      simp [iteratedDeriv_mul_const, iteratedDeriv_monomial]
+      simp [iteratedDeriv_mul_const_field, iteratedDeriv_monomial]
       omega
     · intro m
       simp at m
       omega
   · simp only [smul_eq_mul, mul_eq_zero, inv_eq_zero, Nat.cast_eq_zero, Nat.factorial_ne_zero,
       false_or]
-    rw [iteratedDeriv_sum (by fun_prop), Finset.sum_eq_zero]
+    rw [iteratedDeriv_fun_sum (by fun_prop), Finset.sum_eq_zero]
     intro j m
     simp only [Finset.mem_range] at m
-    simp [iteratedDeriv_mul_const, iteratedDeriv_monomial]
+    simp [iteratedDeriv_mul_const_field, iteratedDeriv_monomial]
     omega
 
 /-- Truncation approximates the function -/

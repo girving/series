@@ -1,12 +1,16 @@
-import Mathlib.Analysis.Calculus.ContDiff.Operations
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
-import Series.Analysis.ContDiff
+module
+
+public import Mathlib.Analysis.Calculus.ContDiff.Operations
+public import Mathlib.Analysis.Calculus.Deriv.Add
+public import Mathlib.Analysis.Calculus.Deriv.Mul
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
+public import Series.Analysis.ContDiff
 
 /-!
 # Power series coefficients of functions
 -/
+
+@[expose] public section
 
 open Finset (antidiagonal)
 open Set
@@ -29,7 +33,7 @@ noncomputable def series_coeff (n : ℕ) (f : 𝕜 → E) (x : 𝕜) : E :=
 lemma series_coeff_succ {f : 𝕜 → E} {x : 𝕜} {n : ℕ} :
     series_coeff (n + 1) f x = (n + 1 : 𝕜)⁻¹ • deriv (series_coeff n f) x:= by
   unfold series_coeff
-  simp only [← iteratedDeriv_succ, deriv_fun_const_smul', smul_smul]
+  simp only [← iteratedDeriv_succ, deriv_fun_const_smul_field, smul_smul]
   refine congr_arg₂ _ ?_ rfl
   rw [← mul_inv, inv_inj, ← Nat.cast_add_one, ← Nat.cast_mul, Nat.factorial_succ]
 
@@ -40,7 +44,7 @@ lemma ContDiffAt.series_coeff {f : 𝕜 → E} {x : 𝕜} {n m k : ℕ} (df : Co
 /-- Prove a `series_coeff` is differentiable -/
 macro "differentiable_series_coeff" : tactic =>
   `(tactic|exact (ContDiffAt.series_coeff (m := 1) (by assumption) (by omega)).differentiableAt
-      (by simp only [Nat.cast_one, le_refl]))
+      one_ne_zero)
 
 lemma deriv_series_coeff [CharZero 𝕜] {f : 𝕜 → E} {x : 𝕜} {k : ℕ} :
     deriv (series_coeff k f) x = (k + 1 : 𝕜) • series_coeff (k + 1) f x := by
@@ -106,16 +110,15 @@ lemma Filter.EventuallyEq.series_coeff_eq {f g : 𝕜 → E} {x : 𝕜} {n : ℕ
 /-- `series_coeff` commutes with scalar multiplication -/
 @[simp] lemma series_coeff_const_mul {f : 𝕜 → 𝕜} {x : 𝕜} {n : ℕ} {s : 𝕜} :
     series_coeff n (fun x ↦ s * f x) x = s * series_coeff n f x := by
-  simp only [series_coeff, iteratedDeriv_const_mul', smul_eq_mul]
+  simp only [series_coeff, iteratedDeriv_const_mul_field, smul_eq_mul]
   ring
 
 @[simp] lemma series_coeff_monomial [CharZero 𝕜] {n k : ℕ} :
     series_coeff k (fun z : 𝕜 ↦ z ^ n) 0 = if k = n then 1 else 0 := by
-  simp only [series_coeff, iteratedDeriv_monomial', smul_eq_mul]
+  simp only [series_coeff, iteratedDeriv_fun_pow_zero, smul_eq_mul]
   split_ifs with kn
-  · simp [kn, Nat.descFactorial_self, Nat.factorial_ne_zero]
+  · simp [kn, Nat.factorial_ne_zero]
   · simp
-    omega
 
 /-!
 ### Machinery and notation for low-order series equality
@@ -148,7 +151,7 @@ lemma SeriesEq.refl (df : ∀ i < n, ContDiffAt 𝕜 i f c) : f =ˢ[n,c] f := by
 
 /-- `n = 0` is trivial -/
 @[simp] lemma SeriesEq.zero (f g : 𝕜 → E) : f =ˢ[0,c] g := by
-  simp only [SeriesEq, not_lt_zero', IsEmpty.forall_iff, implies_true]
+  simp only [SeriesEq, not_lt_zero, IsEmpty.forall_iff, implies_true]
 
 /-- `n = 0` is trivial -/
 lemma SeriesEq.succ (f g : 𝕜 → E) : (f =ˢ[n + 1,c] g) ↔ (f =ˢ[n,c] g) ∧ ContDiffAt 𝕜 n f c ∧

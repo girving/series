@@ -1,6 +1,8 @@
-import Series.Series.Div2
-import Series.Series.Inverse
-import Series.Misc.Sqrt
+module
+
+public import Series.Series.Div2
+public import Series.Series.Inverse
+public import Series.Misc.Sqrt
 
 /-!
 # Power series square roots using Newton's method
@@ -13,6 +15,8 @@ Square roots are given by
 
 We restrict to the monic case for simplicity.
 -/
+
+@[expose] public section
 
 open Set
 open scoped ContDiff Topology

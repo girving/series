@@ -1,7 +1,9 @@
-import Mathlib.Analysis.Calculus.Deriv.Inv
-import Series.Series.Module
-import Series.Series.Mul
-import Series.Series.Newton
+module
+
+public import Mathlib.Analysis.Calculus.Deriv.Inv
+public import Series.Series.Module
+public import Series.Series.Mul
+public import Series.Series.Newton
 
 /-!
 # Power series inverses using Newton's method
@@ -15,6 +17,8 @@ Inverses are given by
 We mostly care about the monic case, but pass in an arbitrary "inverse of the constant term" for
 generality.
 -/
+
+@[expose] public section
 
 open Set
 open scoped ContDiff Topology

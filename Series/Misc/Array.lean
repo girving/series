@@ -1,13 +1,17 @@
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.Ring.Nat
-import Mathlib.Algebra.Order.Sub.Basic
-import Interval.Approx.Approx
-import Series.Misc.ENat
-import Series.Misc.List
+module
+
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.Order.Ring.Nat
+public import Mathlib.Algebra.Order.Sub.Basic
+public import Interval.Approx.Approx
+public import Series.Misc.ENat
+public import Series.Misc.List
 
 /-!
 # Array facts
 -/
+
+@[expose] public section
 
 variable {α β γ : Type}
 
@@ -18,41 +22,27 @@ lemma Array.mapIdx_map (f : ℕ → β → γ) (g : α → β) (a : Array α) :
   · simp only [Array.size_mapIdx, Array.size_map]
   · simp only [Array.getElem_mapIdx, Array.getElem_map]
 
-@[simp] lemma Subarray.size_take (f : Subarray α) (n : ℕ) : (f.take n).size = min f.size n := by
-  simp only [Subarray.size, Subarray.stop, Subarray.take, Subarray.start]
-  omega
-
-@[simp] lemma Subarray.size_drop (f : Subarray α) (n : ℕ) : (f.drop n).size = f.size - n := by
-  simp only [Subarray.size, Subarray.stop, Subarray.drop, Subarray.start]
-  omega
-
 @[simp] lemma Subarray.getElem_take {f : Subarray α} {n k : ℕ} (h : k < (f.take n).size) :
     (f.take n)[k]'h = f[k]'(by simp only [size_take, lt_inf_iff] at h; omega) := by
-  simp only [size, stop, take, array, start, instGetElemNatLtSize, get]
+  simp only [getElem_eq_getElem_toList, toList_take, List.getElem_take]
 
 @[simp] lemma Subarray.getElem_drop {f : Subarray α} {n k : ℕ} (h : k < (f.drop n).size) :
-    (f.drop n)[k]'h = f[n + k]'(Nat.add_lt_of_lt_sub' (size_drop _ _ ▸ h)) := by
-  simp only [size, stop, drop, array, start, instGetElemNatLtSize, get] at h ⊢
-  exact getElem_congr rfl (by omega) _
+    (f.drop n)[k]'h = f[n + k]'(Nat.add_lt_of_lt_sub' (size_drop ▸ h)) := by
+  simp only [getElem_eq_getElem_toList, toList_drop, List.getElem_drop]
 
 @[simp] lemma Array.size_toSubarray' (f : Array α) (a b : ℕ) :
     (f.toSubarray a b).size = (min f.size b) - a := by
-  simp only [Subarray.size, Subarray.stop, toSubarray, Subarray.start]
-  split_ifs
-  all_goals simp; omega
+  simp only [Subarray.size_eq, Array.start_toSubarray, Array.stop_toSubarray]
+  omega
 
 @[simp] lemma Array.size_toSubarray (f : Array α) : f.toSubarray.size = f.size := by
-  simp only [Subarray.size, Subarray.stop, toSubarray, Nat.le_refl, ↓reduceDIte, Nat.zero_le,
-    Subarray.start, Nat.sub_zero]
+  simp only [size_toSubarray', min_self, tsub_zero]
 
 @[simp] lemma Array.getElem_toSubarray {f : Array α} {a b n : ℕ} (h : n < (f.toSubarray a b).size) :
     (f.toSubarray a b)[n]'h = f[n + a]'(by simp only [size_toSubarray'] at h; omega) := by
   simp only [size_toSubarray'] at h
-  simp only [Subarray.size, Subarray.stop, toSubarray, Subarray.start,
-    Subarray.instGetElemNatLtSize, Subarray.get, Subarray.array]
-  split_ifs with u0 u1 u2
-  all_goals simp [add_comm _ n] at *
-  all_goals omega
+  simp only [Subarray.getElem_eq_getElem_array]
+  exact getElem_congr Array.array_toSubarray (by rw [Array.start_toSubarray]; omega) _
 
 @[simp] lemma Array.size_nil : (#[] : Array α).size = 0 := rfl
 
@@ -61,25 +51,25 @@ lemma Array.mapIdx_map (f : ℕ → β → γ) (g : α → β) (a : Array α) :
 -/
 
 def Subarray.map (f : Subarray α) (g : α → β) : Array β :=
-  .ofFn fun i ↦ g f[i]
+  .ofFn fun i : Fin f.size ↦ g (f[i.1]'i.2)
 
 def Subarray.mapIdx (f : Subarray α) (g : ℕ → α → β) : Array β :=
-  .ofFn fun i ↦ g i f[i]
+  .ofFn fun i : Fin f.size ↦ g i (f[i.1]'i.2)
 
-@[simp] def Subarray.size_map {f : Subarray α} {g : α → β} : (f.map g).size = f.size := by
+@[simp] lemma Subarray.size_map {f : Subarray α} {g : α → β} : (f.map g).size = f.size := by
   simp only [map, Array.size_ofFn]
 
-@[simp] def Subarray.size_mapIdx {f : Subarray α} {g : ℕ → α → β} : (f.mapIdx g).size = f.size := by
+@[simp] lemma Subarray.size_mapIdx {f : Subarray α} {g : ℕ → α → β} : (f.mapIdx g).size = f.size := by
   simp only [mapIdx, Array.size_ofFn]
 
-def Subarray.mapIdx_empty {f : Subarray α} {g : ℕ → α → β} (e : f.size = 0) : f.mapIdx g = #[] := by
+lemma Subarray.mapIdx_empty {f : Subarray α} {g : ℕ → α → β} (e : f.size = 0) : f.mapIdx g = #[] := by
   ext n _ h
   · simp only [size_mapIdx, e, Array.size_nil]
-  · simp only [List.size_toArray, List.length_nil, not_lt_zero'] at h
+  · simp only [List.size_toArray, List.length_nil, not_lt_zero] at h
 
 @[simp] lemma Subarray.getElem_mapIdx {f : Subarray α} {g : ℕ → α → β} {n : ℕ}
     {h : n < (f.mapIdx g).size} : (f.mapIdx g)[n] = g n (f[n]'(size_mapIdx ▸ h)) := by
-  simp only [mapIdx, Fin.getElem_fin, Array.getElem_ofFn]
+  simp only [mapIdx, Array.getElem_ofFn]
 
 /-!
 ### Zero-extension of arrays
@@ -93,7 +83,7 @@ variable [Zero α]
 def Array.extend (f : Array α) (n : ℕ) : α := f.getD n 0
 
 /-- Zero-extend a `Subarray` to infinity -/
-def Subarray.extend (f : Subarray α) (n : ℕ) : α := f.getD n 0
+def Subarray.extend (f : Subarray α) (n : ℕ) : α := if h : n < f.size then f[n] else 0
 
 lemma Array.extend_def {f : Array α} {n : ℕ} :
     f.extend n = if h : n < f.size then f[n] else 0 := rfl
@@ -121,13 +111,12 @@ lemma Subarray.extend_def {f : Subarray α} {n : ℕ} :
 /-- Empty subarrays extend to zero -/
 lemma Subarray.extend_empty {f : Subarray α} (e : f.size = 0) : f.extend = fun _ ↦ 0 := by
   ext n
-  simp only [extend_def, e, not_lt_zero', ↓reduceDIte]
+  simp only [extend_def, e, not_lt_zero, ↓reduceDIte]
 
 @[simp] lemma Array.extend_ofFn {n : ℕ} (f : Fin n → α) (k : ℕ) :
     (Array.ofFn f).extend k = if h : k < n then f ⟨k,h⟩ else 0 := by
   split_ifs with h
-  ·  try simp at h; simp [h]
-  all_goals try simp at h; simp [h]
+  all_goals simp [extend_def, h]
 
 lemma Array.eq_extend {f : Array α} {n : ℕ} {h : n < f.size} :
     f[n]'h = f.extend n := by simp only [extend_of_lt h]
@@ -145,7 +134,7 @@ lemma Subarray.eq_extend {f : Subarray α} {n : ℕ} {h : n < f.size} :
 
 @[simp] lemma Subarray.extend_take {f : Subarray α} {n k : ℕ} :
     (f.take k).extend n = if n < k then f.extend n else 0 := by
-  simp only [extend, getD, size, stop, take, array, start, instGetElemNatLtSize, get]
+  simp only [extend_def, size_take, getElem_take, lt_inf_iff]
   split_ifs with h
   all_goals try rfl
   all_goals omega

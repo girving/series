@@ -1,8 +1,10 @@
-import Mathlib.Algebra.Order.Floor.Div
-import Series.Analysis.Comp
-import Series.Analysis.Newton
-import Series.Analysis.Unique
-import Series.Series.Const
+module
+
+public import Mathlib.Algebra.Order.Floor.Div
+public import Series.Analysis.Comp
+public import Series.Analysis.Newton
+public import Series.Analysis.Unique
+public import Series.Series.Const
 
 /-!
 # Newton's method for power series
@@ -15,6 +17,8 @@ Sometimes in numerical analysis we apply Newton's method after some exact arithm
 our machinery is passed the entire iterative step rather than approximate routines for `f` and `f'`
 separately.
 -/
+
+@[expose] public section
 
 open Function (uncurry)
 open Set
@@ -76,7 +80,7 @@ lemma Valid.exact_solve_correct (v : Valid n f y c) (jk : j ≤ n.order) :
     have i0 : i = 0 := by omega
     refine ⟨?_, v.dy.of_le (by simp [i0]), by simp [i0, v.fc]⟩
     simp [i0]
-    exact (v.df.of_le (zero_le _)).comp (f := fun z ↦ (z, c)) _ (by fun_prop)
+    exact (v.df.of_le zero_le).comp (f := fun z ↦ (z, c)) _ (by fun_prop)
   · generalize hm : j ⌈/⌉ 2 = m
     have mj : m < j := by simp [Nat.ceilDiv_eq_add_pred_div] at hm; omega
     have mk : m < n.order := lt_of_lt_of_le (by norm_cast) jk
@@ -90,7 +94,7 @@ lemma Valid.exact_solve_correct (v : Valid n f y c) (jk : j ≤ n.order) :
       · simp [x0, v.f0]
       · exact dx.of_le (by rfl)
       · apply v.dy
-      · norm_cast; apply add_le_add_right; simp
+      · norm_cast; apply add_le_add_left; simp
     · apply newton_step_quadratic (m := n.order + 1)
       · simp only [x0]
         exact v.df.of_le (by norm_cast)
@@ -98,7 +102,7 @@ lemma Valid.exact_solve_correct (v : Valid n f y c) (jk : j ≤ n.order) :
       · exact dx.of_le (by apply tsub_le_tsub_right; norm_cast)
       · apply v.dy.of_le; apply tsub_le_tsub_right; norm_cast
       · exact fx
-      · exact add_le_add_right (by norm_cast) _
+      · exact add_le_add_left (by norm_cast) _
       · simp only [Nat.ceilDiv_eq_add_pred_div, Nat.add_one_sub_one] at hm
         omega
 
