@@ -50,6 +50,11 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
   integer, multiply once, unpack), and each result is rounded outwards once. The integers are
   temporaries of bounded size, so this is still an `Interval` computation. Inside `Mul.lean`, `*`
   is Karatsuba through a local instance.
+- `Series/Misc/Parallel.lean` has `par` and `Array.parOfFn`. `Task.spawn` is definitionally
+  transparent, so parallel code needs no extra proof. Spawn all the tasks before collecting any: a
+  task that waits on another holds a worker thread, and nested waiting scales badly.
+- The scale and precision heuristics in `IntervalMul.lean` (`ballScale`, `ballPrec`) affect only
+  tightness and speed. They must look only at the coefficients below the order of the product.
 - Performance notes for `imul`: almost all the time of a Newton solve is spent there, at a roughly
   constant cost per coefficient. Avoid `ℤ` arithmetic on values near `2 ^ 63` in per-coefficient
   code (biased exponents): integers outside 32 bits are heap allocated. `Floating.exp` exists for
