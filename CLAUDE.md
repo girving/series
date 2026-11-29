@@ -43,9 +43,17 @@ Truncated power series arithmetic in Lean 4, proved conservative against Mathlib
     field as an argument, so `Rat.lean` and `Dyadic.lean` also declare closed, high priority
     instances over `ℂ`. A new exact scalar, or a new field, needs the same.
 - Multiplication is a field of `SeriesScalar` (`seriesMul`, in `Series/Series/Scalar.lean`) that
-  defaults to Karatsuba. `Interval` overrides it with `Series.imul` (`IntervalMul.lean`): exact dyadic
-  midpoints multiplied by Karatsuba, plus a radius bound, because Karatsuba on intervals is slack.
-  Inside `Mul.lean`, `*` is Karatsuba through a local instance.
+  defaults to Karatsuba. `Interval` overrides it with `Series.imul` (`IntervalMul.lean`), because
+  Karatsuba on intervals is slack. Each coefficient becomes an integer ball (midpoint and radius in
+  units of a common power of two, read straight off the float fields), the midpoints and the radius
+  bound are multiplied exactly by `Kron.mul` (`Series/Misc/Kronecker.lean`: pack into one big
+  integer, multiply once, unpack), and each result is rounded outwards once. The integers are
+  temporaries of bounded size, so this is still an `Interval` computation. Inside `Mul.lean`, `*`
+  is Karatsuba through a local instance.
+- Performance notes for `imul`: almost all the time of a Newton solve is spent there, at a roughly
+  constant cost per coefficient. Avoid `ℤ` arithmetic on values near `2 ^ 63` in per-coefficient
+  code (biased exponents): integers outside 32 bits are heap allocated. `Floating.exp` exists for
+  this reason.
 - `Series/Misc`: small extensions of core and Mathlib (`Array`, `Subarray`, `Polynomial`, `ENat`).
 
 ## Conventions

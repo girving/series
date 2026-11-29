@@ -2,7 +2,7 @@ module
 
 public import Interval.Interval.Complex
 public import Interval.Interval.Conversion
-public import Series.Series.Dyadic
+public import Series.Misc.Kronecker
 public import Series.Series.Mul
 
 /-!
@@ -10,17 +10,20 @@ public import Series.Series.Mul
 
 Karatsuba multiplication is slack for intervals: the subtraction in
 `(a0 + a1) (b0 + b1) - a0 b0 - a1 b1` cannot cancel interval widths, so widths grow like a power of
-the order. But Karatsuba is exact for exact scalars. So we write each coefficient as a ball
-`m ± r` with exact dyadic midpoint and radius, and compute
+the order. Exact arithmetic has no such problem. So we write each coefficient as a ball `m ± r`
+whose midpoint and radius are integer multiples of a common power of two, and compute
 
-1. The product of the midpoints, exactly, by Karatsuba over `Dyadic`.
-2. A bound on the radius of the product, `(|ma| + ra) rb + ra |mb|`, by two more Karatsuba
-   products of nonnegative `Dyadic` series.
+1. The product of the midpoints, exactly, as one integer convolution.
+2. A bound on the radius of the product, `(|ma| + ra) rb + ra |mb|`, as two more integer
+   convolutions of nonnegative arrays.
 
-Each coefficient of the result is then rounded outwards once.
+Each coefficient of the result is then rounded outwards once. The convolutions are single big
+integer multiplications (`Kron.mul`), which is far faster than multiplying coefficient by
+coefficient. The integers are temporaries of bounded size: they are built from 64 bit midpoints
+for one multiplication and discarded after it, so nothing grows with the order.
 
-Exact dyadic arithmetic costs time proportional to the spread of exponents among the coefficients,
-which we control in two ways:
+The size of the integers is proportional to the spread of exponents among the coefficients, which
+we control in two ways:
 
 1. We scale coefficient `i` by `2 ^ (s * i)` before multiplying, for an integer `s` chosen to level
    out geometric growth or decay. Scaling commutes with multiplication.
@@ -37,107 +40,131 @@ open Finset (antidiagonal)
 open Set
 
 /-!
-### Exact dyadic balls around intervals
+### Integer balls around scaled intervals
 -/
 
 namespace Floating
 
-/-- The exact dyadic value of a `Floating` -/
-def toDyadic (x : Floating) : Dyadic :=
-  .ofIntWithPrec (x.n : ℤ) (2 ^ 63 - x.s.toInt)
+/-- The unbiased binary exponent of the mantissa. We subtract the bias as `UInt64`s, since integers
+near `2 ^ 63` would be allocated as big numbers. -/
+def exp (x : Floating) : ℤ :=
+  if 2 ^ 63 ≤ x.s then ((x.s - 2 ^ 63).toNat : ℤ) else -((2 ^ 63 - x.s).toNat : ℤ)
 
-@[simp] lemma toRat_toDyadic (x : Floating) : ((x.toDyadic.toRat : ℚ) : ℝ) = x.val := by
-  rw [toDyadic, Dyadic.toRat_ofIntWithPrec_eq_mul_two_pow, ← coe_valq, valq, neg_sub]
+lemma exp_eq (x : Floating) : x.exp = x.s.toInt - 2 ^ 63 := by
+  have e : (2 ^ 63 : UInt64).toNat = 2 ^ 63 := by decide +kernel
+  rw [exp, UInt64.toInt]
+  split_ifs with h
+  · rw [UInt64.toNat_sub_of_le _ _ h, e]
+    rw [UInt64.le_iff_toNat_le, e] at h
+    omega
+  · rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le] at h ⊢; omega), e]
+    rw [UInt64.le_iff_toNat_le, e] at h
+    omega
+
+/-- The binary exponent of `x * 2 ^ k`, as a multiple of its mantissa -/
+def expAt (x : Floating) (k : ℤ) : ℤ := x.exp + k
+
+/-- `⌊x * 2 ^ k⌋`, by shifting the mantissa -/
+def floorAt (x : Floating) (k : ℤ) : ℤ :=
+  if 0 ≤ x.expAt k then (x.n : ℤ) <<< (x.expAt k).toNat
+  else (x.n : ℤ) >>> (-x.expAt k).toNat
+
+/-- `⌈x * 2 ^ k⌉`, by shifting the mantissa -/
+def ceilAt (x : Floating) (k : ℤ) : ℤ :=
+  if 0 ≤ x.expAt k then (x.n : ℤ) <<< (x.expAt k).toNat
+  else -((-(x.n : ℤ)) >>> (-x.expAt k).toNat)
+
+lemma val_mul_two_zpow (x : Floating) (k : ℤ) :
+    x.val * 2 ^ k = ((x.n : ℤ) : ℝ) * 2 ^ x.expAt k := by
+  rw [val, expAt, exp_eq, mul_assoc, ← zpow_add₀ (two_ne_zero (α := ℝ))]
+
+/-- Shifting left is exact -/
+lemma cast_shiftLeft_toNat (n : ℤ) {e : ℤ} (e0 : 0 ≤ e) :
+    ((n <<< e.toNat : ℤ) : ℝ) = n * 2 ^ e := by
+  rw [Int.shiftLeft_eq]
+  push_cast
+  rw [← zpow_natCast, Int.toNat_of_nonneg e0]
+
+/-- Shifting right rounds down -/
+lemma cast_shiftRight_toNat_le (n : ℤ) {e : ℤ} (e0 : e < 0) :
+    ((n >>> (-e).toNat : ℤ) : ℝ) ≤ n * 2 ^ e := by
+  rw [Int.shiftRight_eq_div_pow]
+  have h : ((n / ((2 ^ (-e).toNat : ℕ) : ℤ) * ((2 ^ (-e).toNat : ℕ) : ℤ) : ℤ) : ℝ) ≤ n := by
+    exact_mod_cast Int.ediv_mul_le n (by positivity)
+  have p2 : (0 : ℝ) < 2 ^ (-e) := by positivity
+  have e2 : (((2 ^ (-e).toNat : ℕ) : ℤ) : ℝ) = 2 ^ (-e) := by
+    push_cast
+    rw [← zpow_natCast, Int.toNat_of_nonneg (by omega)]
+  rw [Int.cast_mul, e2] at h
+  rw [(by ring : e = -(-e)), zpow_neg, ← div_eq_mul_inv, le_div_iff₀ p2]
+  simpa only [neg_neg] using h
+
+lemma floorAt_le (x : Floating) (k : ℤ) : (x.floorAt k : ℝ) ≤ x.val * 2 ^ k := by
+  rw [val_mul_two_zpow, floorAt]
+  generalize x.expAt k = e
+  split_ifs with h
+  · exact le_of_eq (cast_shiftLeft_toNat _ h)
+  · exact cast_shiftRight_toNat_le _ (by omega)
+
+lemma le_ceilAt (x : Floating) (k : ℤ) : x.val * 2 ^ k ≤ (x.ceilAt k : ℝ) := by
+  rw [val_mul_two_zpow, ceilAt]
+  generalize x.expAt k = e
+  split_ifs with h
+  · exact le_of_eq (cast_shiftLeft_toNat _ h).symm
+  · have l := cast_shiftRight_toNat_le (-(x.n : ℤ)) (e := e) (by omega)
+    push_cast at l ⊢
+    linarith
+
+@[simp] lemma floorAt_zero (k : ℤ) : (0 : Floating).floorAt k = 0 := by
+  simp only [floorAt, show (0 : Floating).n = 0 from rfl, Int64.coe_zero, Int.zero_shiftLeft,
+    Int.shiftRight_eq_div_pow, Int.zero_ediv, ite_self]
+
+@[simp] lemma ceilAt_zero (k : ℤ) : (0 : Floating).ceilAt k = 0 := by
+  simp [ceilAt]
 
 end Floating
 
-/-- Scaling a `Dyadic` by a power of two -/
-lemma Dyadic.toRat_shiftRight_neg (x : Dyadic) (t : ℤ) :
-    (x >>> (-t)).toRat = x.toRat * 2 ^ t := by
-  rw [Dyadic.toRat_shiftRightInt, zpow_neg, div_inv_eq_mul]
-
 variable {x : Interval} {u : ℝ} {t p : ℤ}
 
-/-- The midpoint of an interval, exactly -/
-def Interval.dmid (x : Interval) : Dyadic := Div2.div2 (x.lo.toDyadic + x.hi.toDyadic)
+/-- A midpoint of the interval scaled by `2 ^ t`, in units of `2 ^ (-p)` -/
+def Interval.imid (x : Interval) (t p : ℤ) : ℤ :=
+  (x.lo.floorAt (t + p) + x.hi.ceilAt (t + p)) >>> (1 : ℕ)
 
-/-- The radius of an interval, exactly -/
-def Interval.drad (x : Interval) : Dyadic := Div2.div2 (x.hi.toDyadic - x.lo.toDyadic)
+/-- A radius around `imid` that covers the interval scaled by `2 ^ t`, in units of `2 ^ (-p)` -/
+def Interval.irad (x : Interval) (t p : ℤ) : ℤ :=
+  x.hi.ceilAt (t + p) - x.imid t p
 
-/-- The midpoint scaled by `2 ^ t`, rounded down to a multiple of `2 ^ (-p)` -/
-def Interval.smid (x : Interval) (t p : ℤ) : Dyadic := (x.dmid >>> (-t)).roundDown p
-
-/-- The radius scaled by `2 ^ t`, plus the rounding error of `smid` -/
-def Interval.srad (x : Interval) (t p : ℤ) : Dyadic :=
-  (x.drad >>> (-t)) + ((x.dmid >>> (-t)) - x.smid t p)
-
-lemma Interval.abs_sub_dmid_le (n : x ≠ nan) (a : approx x u) :
-    |u - (x.dmid.toRat : ℝ)| ≤ (x.drad.toRat : ℝ) := by
+/-- Integer balls contain scaled values -/
+lemma Interval.abs_sub_imid_le (n : x ≠ nan) (a : approx x u) :
+    |2 ^ t * u - (x.imid t p : ℝ) * 2 ^ (-p)| ≤ (x.irad t p : ℝ) * 2 ^ (-p) := by
   rw [Interval.approx_eq_Icc n] at a
-  simp only [dmid, drad, Dyadic.toRat_div2, div2_eq_mul, Dyadic.toRat_add, Dyadic.toRat_sub,
-    Rat.cast_mul, Rat.cast_add, Rat.cast_sub, Floating.toRat_toDyadic, Rat.cast_inv,
-    Rat.cast_ofNat]
-  rw [_root_.abs_le]
-  constructor <;> linarith [a.1, a.2]
+  have q0 : (0 : ℝ) < 2 ^ (t + p) := by positivity
+  have fl := le_trans (x.lo.floorAt_le (t + p)) (mul_le_mul_of_nonneg_right a.1 q0.le)
+  have ce := le_trans (mul_le_mul_of_nonneg_right a.2 q0.le) (x.hi.le_ceilAt (t + p))
+  have hm : 2 * x.imid t p ≤ x.lo.floorAt (t + p) + x.hi.ceilAt (t + p) := by
+    rw [imid, Int.shiftRight_eq_div_pow]
+    omega
+  have hm' : (2 : ℝ) * x.imid t p ≤ x.lo.floorAt (t + p) + x.hi.ceilAt (t + p) := by
+    exact_mod_cast hm
+  have p0 : (0 : ℝ) < 2 ^ (-p) := by positivity
+  have e : 2 ^ t * u = u * 2 ^ (t + p) * 2 ^ (-p) := by
+    rw [zpow_add₀ (two_ne_zero (α := ℝ)), zpow_neg]
+    field_simp
+  rw [e, ← sub_mul, abs_mul, abs_of_pos p0]
+  refine mul_le_mul_of_nonneg_right ?_ p0.le
+  rw [irad, Int.cast_sub, abs_le]
+  constructor <;> linarith
 
-/-- Scaled balls contain scaled values -/
-lemma Interval.abs_sub_smid_le (n : x ≠ nan) (a : approx x u) :
-    |2 ^ t * u - ((x.smid t p).toRat : ℝ)| ≤ ((x.srad t p).toRat : ℝ) := by
-  have h := abs_sub_dmid_le n a
-  have r : ((x.smid t p).toRat : ℝ) ≤ ((x.dmid >>> (-t)).toRat : ℝ) := by
-    exact_mod_cast Dyadic.toRat_le_toRat_iff.mpr Dyadic.roundDown_le
-  have p2 : (0 : ℝ) < 2 ^ t := by positivity
-  simp only [srad, Dyadic.toRat_add, Dyadic.toRat_sub, Dyadic.toRat_shiftRight_neg, Rat.cast_add,
-    Rat.cast_sub, Rat.cast_mul, Rat.cast_zpow, Rat.cast_ofNat] at r ⊢
-  have e : 2 ^ t * u - ((x.smid t p).toRat : ℝ) =
-      2 ^ t * (u - x.dmid.toRat) + (x.dmid.toRat * 2 ^ t - (x.smid t p).toRat) := by ring
-  rw [e]
-  refine le_trans (_root_.abs_add_le _ _)
-    (add_le_add ?_ (le_of_eq (_root_.abs_of_nonneg (by linarith))))
-  rw [_root_.abs_mul, _root_.abs_of_pos p2, mul_comm]
-  exact mul_le_mul_of_nonneg_right h p2.le
+@[simp] lemma Interval.imid_zero : (0 : Interval).imid t p = 0 := by
+  simp only [imid, lo_zero, hi_zero, Floating.floorAt_zero, Floating.ceilAt_zero, add_zero,
+    Int.shiftRight_eq_div_pow, Int.zero_ediv]
 
-@[simp] lemma Interval.dmid_zero : (0 : Interval).dmid = 0 := by
-  simp [dmid, Floating.toDyadic, Dyadic.ofIntWithPrec_zero]
-
-@[simp] lemma Interval.drad_zero : (0 : Interval).drad = 0 := by
-  simp [drad, Floating.toDyadic, Dyadic.ofIntWithPrec_zero]
-
-lemma Dyadic.zero_shiftRight_neg (t : ℤ) : ((0 : Dyadic) >>> (-t)) = 0 := by
-  apply Dyadic.toRat_inj.mp
-  simp
-
-@[simp] lemma Interval.smid_zero : (0 : Interval).smid t p = 0 := by
-  rw [smid, dmid_zero, Dyadic.zero_shiftRight_neg,
-    Dyadic.roundDown_eq_self_of_le (by simp [Dyadic.precision_zero])]
-
-@[simp] lemma Interval.srad_zero : (0 : Interval).srad t p = 0 := by
-  simp [srad, Dyadic.zero_shiftRight_neg]
+@[simp] lemma Interval.irad_zero : (0 : Interval).irad t p = 0 := by
+  simp only [irad, hi_zero, Floating.ceilAt_zero, imid_zero, sub_zero]
 
 /-!
-### Small facts about `Dyadic`, `Interval` and real balls
+### Small facts about `Interval` and real balls
 -/
-
-instance : Nontrivial Dyadic := ⟨0, 1, by decide⟩
-
-/-- Absolute value of a `Dyadic` -/
-def Dyadic.abs (x : Dyadic) : Dyadic := if x.blt 0 then -x else x
-
-@[simp] lemma Dyadic.toRat_abs (x : Dyadic) : x.abs.toRat = |x.toRat| := by
-  simp only [Dyadic.abs]
-  split_ifs with h
-  · simp only [Dyadic.blt_iff_toRat, Dyadic.toRat_zero] at h
-    rw [Dyadic.toRat_neg, abs_of_neg h]
-  · simp only [Dyadic.blt_iff_toRat, Dyadic.toRat_zero, not_lt] at h
-    rw [abs_of_nonneg h]
-
-@[simp] lemma Dyadic.abs_zero : (0 : Dyadic).abs = 0 := by decide
-
-lemma Dyadic.toRat_sum {ι : Type} (s : Finset ι) (f : ι → Dyadic) :
-    (∑ i ∈ s, f i).toRat = ∑ i ∈ s, (f i).toRat := by
-  induction s using Finset.cons_induction with
-  | empty => simp
-  | cons a s h ih => simp only [Finset.sum_cons, Dyadic.toRat_add, ih]
 
 /-- The hull of two intervals contains everything between them -/
 lemma Interval.approx_union_of_mem {x y : Interval} {p q w : ℝ} (ax : approx x p)
@@ -152,6 +179,43 @@ lemma Interval.approx_union_of_mem {x y : Interval} {p q w : ℝ} (ax : approx x
   rw [Floating.val_max (x.hi_ne_nan xn) (y.hi_ne_nan yn)]
   exact ⟨by linarith [min_le_left x.lo.val y.lo.val, ax.1],
     by linarith [le_max_right x.hi.val y.hi.val, ay.2]⟩
+
+/-- The interval hull of the ball `(c ± r) * 2 ^ (-q)`. We convert the integers first and scale
+after, since converting a rational with a large numerator and denominator is slow. -/
+def Interval.ofBall (c r q : ℤ) : Interval :=
+  if c = 0 ∧ r = 0 then 0 else
+  if h : 0 ≤ r ∧ -2 ^ 62 ≤ q ∧ q ≤ 2 ^ 62 then
+    (mix (.ofInt (c - r) false) (.ofInt (c + r) true) (fun n0 n1 ↦
+      le_trans (Floating.ofInt_le n0) (le_trans
+        (by exact_mod_cast (by omega : c - r ≤ c + r)) (Floating.le_ofInt n1)))).scaleB
+      (Int64.ofInt (-q))
+  else nan
+
+lemma Interval.approx_ofBall {c r q : ℤ} {w : ℝ} (lo : ((c - r : ℤ) : ℝ) * 2 ^ (-q) ≤ w)
+    (hi : w ≤ ((c + r : ℤ) : ℝ) * 2 ^ (-q)) : approx (ofBall c r q) w := by
+  rw [ofBall]
+  split_ifs with z h
+  · simp only [z.1, z.2, sub_zero, add_zero, Int.cast_zero, zero_mul] at lo hi
+    simp only [le_antisymm hi lo, approx_zero]
+  · have e : ((Int64.ofInt (-q) : Int64) : ℤ) = -q :=
+      Int64.toInt_ofInt_of_le (by omega) (by omega)
+    have p2 : (0 : ℝ) < 2 ^ q := by positivity
+    rw [zpow_neg, ← div_eq_mul_inv] at lo hi
+    generalize hm : mix (.ofInt (c - r) false) (.ofInt (c + r) true) _ = m
+    have a : approx m (w * 2 ^ q) := by
+      by_cases n : m = nan
+      · simp only [n, approx_nan]
+      · rw [approx_eq_Icc n]
+        rw [← hm] at n ⊢
+        obtain ⟨n0, n1⟩ := ne_nan_of_mix n
+        rw [lo_mix n, hi_mix n]
+        exact ⟨le_trans (Floating.ofInt_le n0) ((div_le_iff₀ p2).mp lo),
+          le_trans ((le_div_iff₀ p2).mp hi) (Floating.le_ofInt n1)⟩
+    have s := approx_scaleB (t := Int64.ofInt (-q)) a
+    rw [e, mul_assoc, ← zpow_add₀ (two_ne_zero (α := ℝ)), add_neg_cancel, zpow_zero,
+      mul_one] at s
+    exact s
+  · simp only [approx_nan]
 
 /-- The product of two balls is inside the product ball -/
 lemma abs_mul_sub_mul_le {U V m m' r r' : ℝ} (hu : |U - m| ≤ r) (hv : |V - m'| ≤ r') :
@@ -171,54 +235,54 @@ lemma abs_mul_sub_mul_le {U V m m' r r' : ℝ} (hu : |U - m| ≤ r) (hv : |V - m
 
 namespace Series
 
-/-- A series of dyadics from a coefficient function, which should vanish from `n` on -/
-def ofCoeff (n o : ℕ) (c : ℕ → Dyadic) : Series Dyadic :=
-  ⟨.ofFn fun i : Fin (min n o) ↦ c i, o, by simp⟩
+/-- An integer array from a coefficient function, which should vanish from `n` on -/
+def ofCoeff (n o : ℕ) (c : ℕ → ℤ) : Array ℤ :=
+  .ofFn fun i : Fin (min n o) ↦ c i
 
-@[simp] lemma order_ofCoeff (n o : ℕ) (c : ℕ → Dyadic) : (ofCoeff n o c).order = o := rfl
-
-lemma extend_ofCoeff {n o i : ℕ} {c : ℕ → Dyadic} (z : ∀ i, n ≤ i → c i = 0) (lt : i < o) :
+lemma extend_ofCoeff {n o i : ℕ} {c : ℕ → ℤ} (z : ∀ i, n ≤ i → c i = 0) (lt : i < o) :
     (ofCoeff n o c).extend i = c i := by
-  simp only [ofCoeff, extend_def, Array.extend_ofFn]
+  simp only [ofCoeff, Array.extend_ofFn]
   split_ifs with h
   · rfl
   · exact (z i (by omega)).symm
 
+/-- Convolutions of `ofCoeff` arrays are convolutions of the coefficient functions -/
+lemma extend_mul_ofCoeff {n n' o i : ℕ} {c c' : ℕ → ℤ} (z : ∀ i, n ≤ i → c i = 0)
+    (z' : ∀ i, n' ≤ i → c' i = 0) (lt : i < o) :
+    (Kron.mul (ofCoeff n o c) (ofCoeff n' o c')).extend i =
+      ∑ p ∈ antidiagonal i, c p.1 * c' p.2 := by
+  rw [Kron.extend_mul, Kron.conv]
+  refine Finset.sum_congr rfl fun p m ↦ ?_
+  simp only [Finset.mem_antidiagonal] at m
+  rw [extend_ofCoeff z (by omega), extend_ofCoeff z' (by omega)]
+
+/-- Coefficients of a series built by `Array.ofFn` -/
+lemma extend_mk_ofFn {n o i : ℕ} (F : Fin n → Interval) (h : (Array.ofFn F).size ≤ o)
+    (lt : i < n) : (⟨.ofFn F, o, h⟩ : Series Interval).extend i = F ⟨i, lt⟩ := by
+  simp only [extend_def, Array.extend_ofFn, lt, ↓reduceDIte]
+
 /-- Midpoint-radius multiplication of `Interval` series, scaling coefficient `i` by `2 ^ (s * i)`
-and rounding scaled midpoints to precisions `pf, pg` -/
+and rounding scaled midpoints to multiples of `2 ^ (-pf), 2 ^ (-pg)` -/
 def ballMul (f g : Series Interval) (s pf pg : ℤ) : Series Interval :=
   let o := min f.order g.order
-  let mf := ofCoeff f.c.size o fun a ↦ (f.extend a).smid (s * a) pf
-  let mg := ofCoeff g.c.size o fun b ↦ (g.extend b).smid (s * b) pg
-  let rf := ofCoeff f.c.size o fun a ↦ (f.extend a).srad (s * a) pf
-  let rg := ofCoeff g.c.size o fun b ↦ (g.extend b).srad (s * b) pg
+  let mf := ofCoeff f.c.size o fun a ↦ (f.extend a).imid (s * a) pf
+  let mg := ofCoeff g.c.size o fun b ↦ (g.extend b).imid (s * b) pg
+  let rf := ofCoeff f.c.size o fun a ↦ (f.extend a).irad (s * a) pf
+  let rg := ofCoeff g.c.size o fun b ↦ (g.extend b).irad (s * b) pg
   let uf := ofCoeff f.c.size o fun a ↦
-    ((f.extend a).smid (s * a) pf).abs + (f.extend a).srad (s * a) pf
-  let ag := ofCoeff g.c.size o fun b ↦ ((g.extend b).smid (s * b) pg).abs
-  let m := mf.mul mg
-  let r1 := uf.mul rg
-  let r2 := rf.mul ag
+    |(f.extend a).imid (s * a) pf| + (f.extend a).irad (s * a) pf
+  let ag := ofCoeff g.c.size o fun b ↦ |(g.extend b).imid (s * b) pg|
+  let m := Kron.mul mf mg
+  let r1 := Kron.mul uf rg
+  let r2 := Kron.mul rf ag
   ⟨.ofFn fun i : Fin (min o (f.c.size + g.c.size)) ↦
     let c := m.extend i
     let r := r1.extend i + r2.extend i
-    (((c - r) >>> (s * (i : ℕ) : ℤ)).toRat : Interval) ∪ (((c + r) >>> (s * (i : ℕ) : ℤ)).toRat : Interval),
+    Interval.ofBall c r (pf + pg + s * (i : ℕ)),
     o, by simp⟩
 
 @[simp] lemma order_ballMul (f g : Series Interval) (s pf pg : ℤ) :
     (ballMul f g s pf pg).order = min f.order g.order := rfl
-
-/-- Karatsuba on `ofCoeff` series is the exact convolution -/
-lemma toRat_extend_mul_ofCoeff {n n' o i : ℕ} {c c' : ℕ → Dyadic} (z : ∀ i, n ≤ i → c i = 0)
-    (z' : ∀ i, n' ≤ i → c' i = 0) (lt : i < o) :
-    (((ofCoeff n o c).mul (ofCoeff n' o c')).extend i).toRat =
-      ∑ p ∈ antidiagonal i, (c p.1).toRat * (c' p.2).toRat := by
-  have e : ((ofCoeff n o c).mul (ofCoeff n' o c')).extend i =
-      ∑ p ∈ antidiagonal i, (ofCoeff n o c).extend p.1 * (ofCoeff n' o c').extend p.2 :=
-    extend_kmul (by simpa only [order_ofCoeff, min_self] using lt)
-  rw [e, Dyadic.toRat_sum]
-  refine Finset.sum_congr rfl fun p m ↦ ?_
-  simp only [Finset.mem_antidiagonal] at m
-  rw [extend_ofCoeff z (by omega), extend_ofCoeff z' (by omega), Dyadic.toRat_mul]
 
 variable {f g : Series Interval} {s pf pg : ℤ}
 
@@ -254,15 +318,15 @@ lemma approx_extend_ballMul (fn : ∀ a, f.extend a ≠ nan) (gn : ∀ b, g.exte
     rw [Array.extend_of_le (by simp only [Array.size_ofFn]; omega)]
     simp only [Interval.approx_zero]
   · simp only [not_le] at big
-    -- The balls around scaled coefficients
-    set ma : ℕ → ℝ := fun a ↦ ((f.extend a).smid (s * a) pf).toRat with hma
-    set ra : ℕ → ℝ := fun a ↦ ((f.extend a).srad (s * a) pf).toRat with hra
-    set mb : ℕ → ℝ := fun b ↦ ((g.extend b).smid (s * b) pg).toRat with hmb
-    set rb : ℕ → ℝ := fun b ↦ ((g.extend b).srad (s * b) pg).toRat with hrb
+    -- The integer balls around scaled coefficients
+    set ma : ℕ → ℝ := fun a ↦ ((f.extend a).imid (s * a) pf : ℝ) * 2 ^ (-pf) with hma
+    set ra : ℕ → ℝ := fun a ↦ ((f.extend a).irad (s * a) pf : ℝ) * 2 ^ (-pf) with hra
+    set mb : ℕ → ℝ := fun b ↦ ((g.extend b).imid (s * b) pg : ℝ) * 2 ^ (-pg) with hmb
+    set rb : ℕ → ℝ := fun b ↦ ((g.extend b).irad (s * b) pg : ℝ) * 2 ^ (-pg) with hrb
     have ha : ∀ a < f.order, |2 ^ (s * a : ℤ) * u a - ma a| ≤ ra a :=
-      fun a h ↦ Interval.abs_sub_smid_le (fn a) (fu a h)
+      fun a h ↦ Interval.abs_sub_imid_le (fn a) (fu a h)
     have hb : ∀ b < g.order, |2 ^ (s * b : ℤ) * v b - mb b| ≤ rb b :=
-      fun b h ↦ Interval.abs_sub_smid_le (gn b) (gv b h)
+      fun b h ↦ Interval.abs_sub_imid_le (gn b) (gv b h)
     -- The exact midpoint product and radius
     set M : ℝ := ∑ p ∈ antidiagonal i, ma p.1 * mb p.2 with hM
     set R : ℝ := ∑ p ∈ antidiagonal i, ((|ma p.1| + ra p.1) * rb p.2 + ra p.1 * |mb p.2|) with hR
@@ -282,43 +346,57 @@ lemma approx_extend_ballMul (fn : ∀ a, f.extend a ≠ nan) (gn : ∀ b, g.exte
       refine le_trans (Finset.abs_sum_le_sum_abs _ _) (Finset.sum_le_sum fun p m ↦ ?_)
       obtain ⟨p1, p2⟩ := fo p m
       exact abs_mul_sub_mul_le (ha _ p1) (hb _ p2)
+    -- The integers we compute
+    have pp : (2 : ℝ) ^ (-pf) * 2 ^ (-pg) = 2 ^ (-(pf + pg)) := by
+      rw [neg_add, zpow_add₀ (two_ne_zero (α := ℝ))]
+    have p0 : (0 : ℝ) ≤ 2 ^ (-pf) := by positivity
+    have q0 : (0 : ℝ) ≤ 2 ^ (-pg) := by positivity
+    have eM : M = ((∑ p ∈ antidiagonal i,
+        (f.extend p.1).imid (s * p.1) pf * (g.extend p.2).imid (s * p.2) pg : ℤ) : ℝ) *
+        2 ^ (-(pf + pg)) := by
+      simp only [hM, hma, hmb, Int.cast_sum, Int.cast_mul, Finset.sum_mul, ← pp]
+      refine Finset.sum_congr rfl fun p _ ↦ ?_
+      ring
+    have eR : R = ((∑ p ∈ antidiagonal i,
+        (|(f.extend p.1).imid (s * p.1) pf| + (f.extend p.1).irad (s * p.1) pf) *
+          (g.extend p.2).irad (s * p.2) pg +
+        ∑ p ∈ antidiagonal i,
+          (f.extend p.1).irad (s * p.1) pf * |(g.extend p.2).imid (s * p.2) pg| : ℤ) : ℝ) *
+        2 ^ (-(pf + pg)) := by
+      simp only [hR, hma, hmb, hra, hrb, Int.cast_sum, Int.cast_mul, Int.cast_add,
+        Int.cast_abs, Finset.sum_mul, ← pp, ← Finset.sum_add_distrib, abs_mul,
+        abs_of_nonneg p0, abs_of_nonneg q0]
+      refine Finset.sum_congr rfl fun p _ ↦ ?_
+      ring
     -- Unfold the computation
     have io : i < min f.order g.order := lt
-    have zmf : ∀ a, f.c.size ≤ a → (f.extend a).smid (s * a) pf = 0 := fun a h ↦ by
-      rw [fz a h, Interval.smid_zero]
-    have zrf : ∀ a, f.c.size ≤ a → (f.extend a).srad (s * a) pf = 0 := fun a h ↦ by
-      rw [fz a h, Interval.srad_zero]
-    have zmg : ∀ b, g.c.size ≤ b → (g.extend b).smid (s * b) pg = 0 := fun b h ↦ by
-      rw [gz b h, Interval.smid_zero]
-    have zrg : ∀ b, g.c.size ≤ b → (g.extend b).srad (s * b) pg = 0 := fun b h ↦ by
-      rw [gz b h, Interval.srad_zero]
+    have zmf : ∀ a, f.c.size ≤ a → (f.extend a).imid (s * a) pf = 0 := fun a h ↦ by
+      rw [fz a h, Interval.imid_zero]
+    have zrf : ∀ a, f.c.size ≤ a → (f.extend a).irad (s * a) pf = 0 := fun a h ↦ by
+      rw [fz a h, Interval.irad_zero]
+    have zmg : ∀ b, g.c.size ≤ b → (g.extend b).imid (s * b) pg = 0 := fun b h ↦ by
+      rw [gz b h, Interval.imid_zero]
+    have zrg : ∀ b, g.c.size ≤ b → (g.extend b).irad (s * b) pg = 0 := fun b h ↦ by
+      rw [gz b h, Interval.irad_zero]
     have zuf : ∀ a, f.c.size ≤ a →
-        ((f.extend a).smid (s * a) pf).abs + (f.extend a).srad (s * a) pf = 0 := fun a h ↦ by
-      rw [zmf a h, zrf a h, Dyadic.abs_zero, add_zero]
-    have zag : ∀ b, g.c.size ≤ b → ((g.extend b).smid (s * b) pg).abs = 0 := fun b h ↦ by
-      rw [zmg b h, Dyadic.abs_zero]
-    simp only [ballMul, extend_def]
-    rw [Array.extend_of_lt (by
-      simp only [Array.size_ofFn, lt_min_iff]; exact ⟨lt_min_iff.mp io, big⟩)]
-    simp only [Array.getElem_ofFn, ← extend_def]
-    refine Interval.approx_union_of_mem (p := (M - R) / 2 ^ (s * i : ℤ))
-      (q := (M + R) / 2 ^ (s * i : ℤ)) ?_ ?_ ?_ ?_
-    · convert approx_ratCast (A := Interval) (R := ℝ) using 1
-      simp only [Dyadic.toRat_shiftRightInt, Dyadic.toRat_sub, Dyadic.toRat_add,
-        toRat_extend_mul_ofCoeff zmf zmg io, toRat_extend_mul_ofCoeff zuf zrg io,
-        toRat_extend_mul_ofCoeff zrf zag io, Dyadic.toRat_abs, hM, hR, Finset.sum_add_distrib]
-      push_cast
-      rfl
-    · convert approx_ratCast (A := Interval) (R := ℝ) using 1
-      simp only [Dyadic.toRat_shiftRightInt, Dyadic.toRat_add,
-        toRat_extend_mul_ofCoeff zmf zmg io, toRat_extend_mul_ofCoeff zuf zrg io,
-        toRat_extend_mul_ofCoeff zrf zag io, Dyadic.toRat_abs, hM, hR, Finset.sum_add_distrib]
-      push_cast
-      rfl
-    · rw [div_le_iff₀ two]
-      linarith [(abs_le.mp key).1]
-    · rw [le_div_iff₀ two]
-      linarith [(abs_le.mp key).2]
+        |(f.extend a).imid (s * a) pf| + (f.extend a).irad (s * a) pf = 0 := fun a h ↦ by
+      rw [zmf a h, zrf a h, abs_zero, add_zero]
+    have zag : ∀ b, g.c.size ≤ b → |(g.extend b).imid (s * b) pg| = 0 := fun b h ↦ by
+      rw [zmg b h, abs_zero]
+    have sq : (2 : ℝ) ^ (-(pf + pg + s * i)) = 2 ^ (-(pf + pg)) / 2 ^ (s * i : ℤ) := by
+      rw [neg_add, zpow_add₀ (two_ne_zero (α := ℝ)), zpow_neg (2 : ℝ) (s * i), div_eq_mul_inv]
+    simp only [ballMul]
+    rw [extend_mk_ofFn _ _ (lt_min_iff.mpr ⟨io, big⟩)]
+    simp only [extend_mul_ofCoeff zmf zmg io, extend_mul_ofCoeff zuf zrg io,
+      extend_mul_ofCoeff zrf zag io]
+    have k := abs_le.mp key
+    refine Interval.approx_ofBall ?_ ?_
+    · rw [sq, ← mul_div_assoc, div_le_iff₀ two]
+      rw [Int.cast_sub, sub_mul, ← eM, ← eR]
+      linarith [k.1]
+    · rw [sq, ← mul_div_assoc, le_div_iff₀ two]
+      rw [Int.cast_add, add_mul, ← eM, ← eR]
+      linarith [k.2]
 
 /-- `ballMul` is conservative, complex coefficient version -/
 lemma approx_extend_ballMul_complex (fn : ∀ a, f.extend a ≠ nan) (gn : ∀ b, g.extend b ≠ nan)
@@ -344,34 +422,55 @@ lemma approx_extend_ballMul_complex (fn : ∀ a, f.extend a ≠ nan) (gn : ∀ b
 ### Choosing the scale and precisions, and the final multiplication
 -/
 
-/-- The biased binary exponent of the larger end of an interval, or `0` if the interval is `0` -/
-def mag (x : Interval) : ℤ :=
-  max (if x.lo.n = 0 then 0 else x.lo.s.toInt) (if x.hi.n = 0 then 0 else x.hi.s.toInt)
+/-- The binary exponents of the smaller and larger nonzero ends of an interval, if it is not `0` -/
+def expEnds (x : Interval) : Option (ℤ × ℤ) :=
+  if x.lo.n = 0 then (if x.hi.n = 0 then none else some (x.hi.exp, x.hi.exp))
+  else if x.hi.n = 0 then some (x.lo.exp, x.lo.exp)
+  else some (min x.lo.exp x.hi.exp, max x.lo.exp x.hi.exp)
 
 /-- The average growth in binary exponent per coefficient, between the first and last nonzero
 coefficients, rounded to nearest -/
-def slope (f : Series Interval) : ℤ :=
-  let nz := (List.range f.c.size).filter fun a ↦ mag (f.extend a) ≠ 0
-  match nz.head?, nz.getLast? with
-  | some a, some b =>
-    if a < b then (2 * (mag (f.extend b) - mag (f.extend a)) + ((b : ℤ) - a)) / (2 * ((b : ℤ) - a))
-    else 0
-  | _, _ => 0
+def slope (f : Series Interval) : ℤ := Id.run do
+  let mut first : Option (ℕ × ℤ) := none
+  let mut last : ℕ × ℤ := (0, 0)
+  for a in [0:f.c.size] do
+    match expEnds (f.extend a) with
+    | none => pure ()
+    | some (_, e) =>
+      if first.isNone then first := some (a, e)
+      last := (a, e)
+  match first with
+  | none => return 0
+  | some (a, e) =>
+    let d : ℤ := (last.1 : ℤ) - a
+    return if d = 0 then 0 else (2 * (last.2 - e) + d) / (2 * d)
 
-/-- The largest biased binary exponent after scaling coefficient `a` by `2 ^ (s * a)` -/
-def top (f : Series Interval) (s : ℤ) : ℤ :=
-  (List.range f.c.size).foldl (fun t a ↦
-    let m := mag (f.extend a)
-    if m = 0 then t else if t = 0 then m + s * a else max t (m + s * a)) 0
+/-- The smallest and largest binary exponents after scaling coefficient `a` by `2 ^ (s * a)` -/
+def spread (f : Series Interval) (s : ℤ) : Option (ℤ × ℤ) := Id.run do
+  let mut r : Option (ℤ × ℤ) := none
+  for a in [0:f.c.size] do
+    match expEnds (f.extend a) with
+    | none => pure ()
+    | some (l, h) =>
+      let l := l + s * a
+      let h := h + s * a
+      r := match r with
+        | none => some (l, h)
+        | some (l', h') => some (min l l', max h h')
+  return r
 
-/-- Midpoints are rounded to this many bits below the top of the largest scaled coefficient.
-`Floating` has 64 bit mantissas, so nothing is lost unless coefficients span more than 960 bits
-after scaling. -/
-def ballBits : ℤ := 1024
+/-- The most bits we keep below the top of the largest scaled coefficient. This matters only when
+the scaled coefficients span more binary orders of magnitude than this, in which case the smallest
+ones lose precision. -/
+def ballCap : ℤ := 4096
 
-/-- The precision to round scaled midpoints to -/
+/-- The precision of scaled midpoints: enough for every scaled endpoint to be an even integer in
+units of `2 ^ (-p)`, so that nothing is rounded, unless that would take more than `ballCap`
+bits. -/
 def ballPrec (f : Series Interval) (s : ℤ) : ℤ :=
-  ballBits - 63 + 2 ^ 63 - top f s
+  match spread f s with
+  | none => 0
+  | some (l, h) => 1 - max l (h - ballCap)
 
 /-- Whether any explicit coefficient is `nan` -/
 def hasNan (f : Series Interval) : Bool := f.c.any (· == nan)
