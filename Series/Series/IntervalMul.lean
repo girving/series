@@ -237,11 +237,11 @@ namespace Series
 
 /-- An integer array from a coefficient function, which should vanish from `n` on -/
 def ofCoeff (n o : ℕ) (c : ℕ → ℤ) : Array ℤ :=
-  .ofFn fun i : Fin (min n o) ↦ c i
+  Array.parOfFn c 0 (min n o)
 
 lemma extend_ofCoeff {n o i : ℕ} {c : ℕ → ℤ} (z : ∀ i, n ≤ i → c i = 0) (lt : i < o) :
     (ofCoeff n o c).extend i = c i := by
-  simp only [ofCoeff, Array.extend_ofFn]
+  simp only [ofCoeff, Array.extend_parOfFn]
   split_ifs with h
   · rfl
   · exact (z i (by omega)).symm
@@ -256,10 +256,10 @@ lemma extend_mul_ofCoeff {n n' o i : ℕ} {c c' : ℕ → ℤ} (z : ∀ i, n ≤
   simp only [Finset.mem_antidiagonal] at m
   rw [extend_ofCoeff z (by omega), extend_ofCoeff z' (by omega)]
 
-/-- Coefficients of a series built by `Array.ofFn` -/
-lemma extend_mk_ofFn {n o i : ℕ} (F : Fin n → Interval) (h : (Array.ofFn F).size ≤ o)
-    (lt : i < n) : (⟨.ofFn F, o, h⟩ : Series Interval).extend i = F ⟨i, lt⟩ := by
-  simp only [extend_def, Array.extend_ofFn, lt, ↓reduceDIte]
+/-- Coefficients of a series built by `Array.parOfFn` -/
+lemma extend_mk_parOfFn {n o i : ℕ} (F : ℕ → Interval) (h : (Array.parOfFn F 0 n).size ≤ o)
+    (lt : i < n) : (⟨Array.parOfFn F 0 n, o, h⟩ : Series Interval).extend i = F i := by
+  simp only [extend_def, Array.extend_parOfFn, lt, ↓reduceIte]
 
 /-- Midpoint-radius multiplication of `Interval` series, scaling coefficient `i` by `2 ^ (s * i)`
 and rounding scaled midpoints to multiples of `2 ^ (-pf), 2 ^ (-pg)` -/
@@ -272,13 +272,13 @@ def ballMul (f g : Series Interval) (s pf pg : ℤ) : Series Interval :=
   let uf := ofCoeff f.c.size o fun a ↦
     |(f.extend a).imid (s * a) pf| + (f.extend a).irad (s * a) pf
   let ag := ofCoeff g.c.size o fun b ↦ |(g.extend b).imid (s * b) pg|
-  let m := Kron.mul mf mg
-  let r1 := Kron.mul uf rg
+  -- The three products are independent, so they run side by side
+  let m := par (parGrain < o) fun _ ↦ Kron.mul mf mg
+  let r1 := par (parGrain < o) fun _ ↦ Kron.mul uf rg
   let r2 := Kron.mul rf ag
-  ⟨.ofFn fun i : Fin (min o (f.c.size + g.c.size)) ↦
-    let c := m.extend i
-    let r := r1.extend i + r2.extend i
-    Interval.ofBall c r (pf + pg + s * (i : ℕ)),
+  ⟨Array.parOfFn (fun i ↦
+    Interval.ofBall (m.get.extend i) (r1.get.extend i + r2.extend i) (pf + pg + s * i))
+    0 (min o (f.c.size + g.c.size)),
     o, by simp⟩
 
 @[simp] lemma order_ballMul (f g : Series Interval) (s pf pg : ℤ) :
@@ -315,7 +315,7 @@ lemma approx_extend_ballMul (fn : ∀ a, f.extend a ≠ nan) (gn : ∀ b, g.exte
         simp only [a, mul_zero]
     rw [z]
     simp only [ballMul, extend_def]
-    rw [Array.extend_of_le (by simp only [Array.size_ofFn]; omega)]
+    rw [Array.extend_of_le (by simp only [Array.size_parOfFn]; omega)]
     simp only [Interval.approx_zero]
   · simp only [not_le] at big
     -- The integer balls around scaled coefficients
@@ -385,8 +385,8 @@ lemma approx_extend_ballMul (fn : ∀ a, f.extend a ≠ nan) (gn : ∀ b, g.exte
       rw [zmg b h, abs_zero]
     have sq : (2 : ℝ) ^ (-(pf + pg + s * i)) = 2 ^ (-(pf + pg)) / 2 ^ (s * i : ℤ) := by
       rw [neg_add, zpow_add₀ (two_ne_zero (α := ℝ)), zpow_neg (2 : ℝ) (s * i), div_eq_mul_inv]
-    simp only [ballMul]
-    rw [extend_mk_ofFn _ _ (lt_min_iff.mpr ⟨io, big⟩)]
+    simp only [ballMul, par_get]
+    rw [extend_mk_parOfFn _ _ (lt_min_iff.mpr ⟨io, big⟩)]
     simp only [extend_mul_ofCoeff zmf zmg io, extend_mul_ofCoeff zuf zrg io,
       extend_mul_ofCoeff zrf zag io]
     have k := abs_le.mp key
@@ -429,11 +429,12 @@ def expEnds (x : Interval) : Option (ℤ × ℤ) :=
   else some (min x.lo.exp x.hi.exp, max x.lo.exp x.hi.exp)
 
 /-- The average growth in binary exponent per coefficient, between the first and last nonzero
-coefficients, rounded to nearest -/
-def slope (f : Series Interval) : ℤ := Id.run do
+coefficients among the first `o`, rounded to nearest. Only coefficients below the order of the
+product matter: looking at the rest can throw the scale off by thousands of bits. -/
+def slope (f : Series Interval) (o : ℕ) : ℤ := Id.run do
   let mut first : Option (ℕ × ℤ) := none
   let mut last : ℕ × ℤ := (0, 0)
-  for a in [0:f.c.size] do
+  for a in [0:min f.c.size o] do
     match expEnds (f.extend a) with
     | none => pure ()
     | some (_, e) =>
@@ -445,10 +446,11 @@ def slope (f : Series Interval) : ℤ := Id.run do
     let d : ℤ := (last.1 : ℤ) - a
     return if d = 0 then 0 else (2 * (last.2 - e) + d) / (2 * d)
 
-/-- The smallest and largest binary exponents after scaling coefficient `a` by `2 ^ (s * a)` -/
-def spread (f : Series Interval) (s : ℤ) : Option (ℤ × ℤ) := Id.run do
+/-- The smallest and largest binary exponents after scaling coefficient `a` by `2 ^ (s * a)`, among
+the first `o` coefficients -/
+def spread (f : Series Interval) (s : ℤ) (o : ℕ) : Option (ℤ × ℤ) := Id.run do
   let mut r : Option (ℤ × ℤ) := none
-  for a in [0:f.c.size] do
+  for a in [0:min f.c.size o] do
     match expEnds (f.extend a) with
     | none => pure ()
     | some (l, h) =>
@@ -467,10 +469,22 @@ def ballCap : ℤ := 4096
 /-- The precision of scaled midpoints: enough for every scaled endpoint to be an even integer in
 units of `2 ^ (-p)`, so that nothing is rounded, unless that would take more than `ballCap`
 bits. -/
-def ballPrec (f : Series Interval) (s : ℤ) : ℤ :=
-  match spread f s with
+def ballPrec (f : Series Interval) (s : ℤ) (o : ℕ) : ℤ :=
+  match spread f s o with
   | none => 0
   | some (l, h) => 1 - max l (h - ballCap)
+
+/-- How many binary orders of magnitude the first `o` coefficients of `f` and `g` span, after
+scaling by `2 ^ (s * a)` -/
+def spreadBits (f g : Series Interval) (s : ℤ) (o : ℕ) : ℤ :=
+  let w (h : Series Interval) : ℤ := match spread h s o with | none => 0 | some (l, u) => u - l
+  max (w f) (w g)
+
+/-- The scale for a product: the average slope of the factors if that narrows their spread, else
+none. The slope is a guess from two coefficients, so we check that it helps. -/
+def ballScale (f g : Series Interval) (o : ℕ) : ℤ :=
+  let s := -((slope f o + slope g o) / 2)
+  if s ≠ 0 ∧ spreadBits f g s o < spreadBits f g 0 o then s else 0
 
 /-- Whether any explicit coefficient is `nan` -/
 def hasNan (f : Series Interval) : Bool := f.c.any (· == nan)
@@ -485,14 +499,15 @@ lemma extend_ne_nan (h : hasNan f = false) (a : ℕ) : f.extend a ≠ nan := by
 /-- Multiplication of `Interval` series: midpoint-radius if there are no `nan`s, else Karatsuba -/
 def imul (f g : Series Interval) : Series Interval :=
   if hasNan f || hasNan g then f.mul g else
-  let s := -((slope f + slope g) / 2)
-  ballMul f g s (ballPrec f s) (ballPrec g s)
+  let o := min f.order g.order
+  let s := ballScale f g o
+  ballMul f g s (ballPrec f s o) (ballPrec g s o)
 
 lemma order_imul (f g : Series Interval) : (imul f g).order = min f.order g.order := by
   unfold imul
   split_ifs
   · exact Series.order_kmul
-  · rfl
+  · exact order_ballMul _ _ _ _ _
 
 /-- `imul` is conservative over `ℝ` -/
 lemma approx_imul {f' g' : ℝ → ℝ} (fa : approx f f') (ga : approx g g') :
@@ -501,7 +516,7 @@ lemma approx_imul {f' g' : ℝ → ℝ} (fa : approx f f') (ga : approx g g') :
   split_ifs with h
   · exact Series.approx_kmul fa ga
   · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
-    exact approx_mul_of_coeff (le_refl _) (fun u v fu gv i lt ↦
+    exact approx_mul_of_coeff (order_ballMul _ _ _ _ _).le (fun u v fu gv i lt ↦
       approx_extend_ballMul (extend_ne_nan h.1) (extend_ne_nan h.2) fu gv lt) fa ga
 
 /-- `imul` is conservative over `ℂ` -/
@@ -511,7 +526,7 @@ lemma approx_imul_complex {f' g' : ℂ → ℂ} (fa : approx f f') (ga : approx 
   split_ifs with h
   · exact Series.approx_kmul fa ga
   · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
-    exact approx_mul_of_coeff (le_refl _) (fun u v fu gv i lt ↦
+    exact approx_mul_of_coeff (order_ballMul _ _ _ _ _).le (fun u v fu gv i lt ↦
       approx_extend_ballMul_complex (extend_ne_nan h.1) (extend_ne_nan h.2) fu gv lt) fa ga
 
 end Series

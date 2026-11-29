@@ -1,5 +1,6 @@
 module
 
+public import Series.Misc.Parallel
 public import Series.Misc.Polynomial
 
 /-!
@@ -60,22 +61,26 @@ lemma two_abs_eval_lt (N1 : 1 ≤ N) (b : ∀ i < k, |c i| < 2 ^ (N - 1)) :
 ### Packing
 -/
 
-/-- Pack `a[lo], …, a[lo + k - 1]` into one integer, `N` bits apart -/
-def pack (a : Array ℤ) (N lo k : ℕ) : ℤ :=
+/-- Pack `a[lo], …, a[lo + k - 1]` into one integer, `N` bits apart. The top `d` levels of the
+recursion run their halves in parallel; `d` is small, since a task that waits holds a thread. -/
+def pack (a : Array ℤ) (N lo k d : ℕ) : ℤ :=
   if k = 0 then 0 else if k = 1 then a.extend lo else
-  pack a N lo (k / 2) + pack a N (lo + k / 2) (k - k / 2) <<< (N * (k / 2))
+  let t := par (0 < d && parGrain < k) fun _ ↦ pack a N lo (k / 2) (d - 1)
+  let r := pack a N (lo + k / 2) (k - k / 2) (d - 1)
+  t.get + r <<< (N * (k / 2))
 termination_by k
 decreasing_by all_goals omega
 
-lemma pack_eq (a : Array ℤ) (N lo k : ℕ) :
-    pack a N lo k = eval (fun i ↦ a.extend (lo + i)) N k := by
-  induction' k using Nat.strong_induction_on with k ih generalizing lo
+lemma pack_eq (a : Array ℤ) (N lo k d : ℕ) :
+    pack a N lo k d = eval (fun i ↦ a.extend (lo + i)) N k := by
+  induction' k using Nat.strong_induction_on with k ih generalizing lo d
   rw [pack]
   split_ifs with k0 k1
   · simp only [k0, eval, Finset.range_zero, Finset.sum_empty]
   · simp only [k1, eval, Finset.range_one, Finset.sum_singleton, add_zero, mul_zero, pow_zero,
       mul_one]
-  · rw [ih _ (by omega), ih _ (by omega), eval_split _ N (Nat.div_le_self k 2), Int.shiftLeft_eq,
+  · simp only [par_get]
+    rw [ih _ (by omega), ih _ (by omega), eval_split _ N (Nat.div_le_self k 2), Int.shiftLeft_eq,
       mul_comm]
     simp only [Nat.add_assoc]
 
@@ -115,24 +120,28 @@ lemma bmodPow_eq (P : ℤ) (k : ℕ) : bmodPow P k = P.bmod (2 ^ k) := by
     · have ge : 1 ≤ r / 2 ^ k := Int.le_ediv_of_mul_le q0 (by omega)
       rw [ite_eq_right_iff.mpr (by omega), ite_eq_right_iff.mpr (fun h ↦ absurd h lt)]
 
-/-- Read `k` balanced digits base `2 ^ N` off an integer -/
-def unpack (P : ℤ) (N k : ℕ) : List ℤ :=
+/-- Read `k` balanced digits base `2 ^ N` off an integer. The top `d` levels of the recursion run
+their halves in parallel. -/
+def unpack (P : ℤ) (N k d : ℕ) : List ℤ :=
   if k = 0 then [] else if k = 1 then [P] else
-  unpack (bmodPow P (N * (k / 2))) N (k / 2) ++
-    unpack ((P - bmodPow P (N * (k / 2))) >>> (N * (k / 2))) N (k - k / 2)
+  let lo := bmodPow P (N * (k / 2))
+  let t := par (0 < d && parGrain < k) fun _ ↦ unpack lo N (k / 2) (d - 1)
+  let r := unpack ((P - lo) >>> (N * (k / 2))) N (k - k / 2) (d - 1)
+  t.get ++ r
 termination_by k
 decreasing_by all_goals omega
 
 /-- Unpacking recovers packed coefficients, if they are small enough -/
-lemma unpack_eval (N1 : 1 ≤ N) (b : ∀ i < k, |c i| < 2 ^ (N - 1)) :
-    unpack (eval c N k) N k = (List.range k).map c := by
-  induction' k using Nat.strong_induction_on with k ih generalizing c
+lemma unpack_eval (N1 : 1 ≤ N) (b : ∀ i < k, |c i| < 2 ^ (N - 1)) (d : ℕ) :
+    unpack (eval c N k) N k d = (List.range k).map c := by
+  induction' k using Nat.strong_induction_on with k ih generalizing c d
   rw [unpack]
   split_ifs with k0 k1
   · simp only [k0, List.range_zero, List.map_nil]
   · simp only [k1, eval, Finset.range_one, Finset.sum_singleton, mul_zero, pow_zero, mul_one,
       List.range_one, List.map_cons, List.map_nil]
-  · generalize hh : k / 2 = h
+  · simp only [par_get]
+    generalize hh : k / 2 = h
     have hk : h ≤ k := by omega
     have sp := eval_split c N hk
     have lo : (eval c N k).bmod (2 ^ (N * h)) = eval c N h := by
@@ -165,11 +174,58 @@ def conv (a b : Array ℤ) (l : ℕ) : ℤ := ∑ p ∈ antidiagonal l, a.extend
 /-- The sum of the absolute values of an array -/
 def norm1 (a : Array ℤ) : ℕ := ∑ i ∈ Finset.range a.size, (a.extend i).natAbs
 
+/-- The largest bit length among the first `k` entries, and `m` -/
+def maxBits (a : Array ℤ) : ℕ → ℕ → ℕ
+  | 0, m => m
+  | k + 1, m => maxBits a k (max m ((a.extend k).natAbs.log2 + 1))
+
+lemma le_maxBits (a : Array ℤ) (k m : ℕ) : m ≤ maxBits a k m := by
+  induction' k with k ih generalizing m
+  · rfl
+  · exact le_trans (le_max_left _ _) (ih _)
+
+lemma natAbs_lt_maxBits (a : Array ℤ) {i k : ℕ} (m : ℕ) (lt : i < k) :
+    (a.extend i).natAbs < 2 ^ maxBits a k m := by
+  induction' k with k ih generalizing m
+  · omega
+  · rw [maxBits]
+    by_cases e : i = k
+    · rw [e]
+      exact lt_of_lt_of_le Nat.lt_log2_self (Nat.pow_le_pow_right (by norm_num)
+        (le_trans (le_max_right _ _) (le_maxBits _ _ _)))
+    · exact ih _ (by omega)
+
+/-- A cheap bound on `norm1`, from bit lengths alone -/
+def normBits (a : Array ℤ) : ℕ := maxBits a a.size 0 + a.size.log2 + 1
+
+lemma norm1_lt (a : Array ℤ) : norm1 a < 2 ^ normBits a := by
+  by_cases a0 : a.size = 0
+  · simp [norm1, a0]
+  · have s : norm1 a ≤ a.size * (2 ^ maxBits a a.size 0 - 1) := by
+      have h := Finset.sum_le_card_nsmul (Finset.range a.size) (fun i ↦ (a.extend i).natAbs)
+        (2 ^ maxBits a a.size 0 - 1) fun i m ↦ by
+          have lt := natAbs_lt_maxBits a 0 (Finset.mem_range.mp m)
+          omega
+      rw [Finset.card_range, smul_eq_mul] at h
+      exact h
+    have p : 0 < 2 ^ maxBits a a.size 0 := by positivity
+    have n : a.size < 2 ^ (a.size.log2 + 1) := Nat.lt_log2_self
+    rw [normBits, add_assoc, pow_add]
+    calc norm1 a ≤ a.size * (2 ^ maxBits a a.size 0 - 1) := s
+      _ < a.size * 2 ^ maxBits a a.size 0 := Nat.mul_lt_mul_of_pos_left (by omega) (by omega)
+      _ ≤ 2 ^ (a.size.log2 + 1) * 2 ^ maxBits a a.size 0 := Nat.mul_le_mul_right _ n.le
+      _ = _ := Nat.mul_comm _ _
+
+/-- How many levels of packing and unpacking run in parallel -/
+def parDepth : ℕ := 3
+
 /-- Convolution through one big multiplication -/
 def mul (a b : Array ℤ) : Array ℤ :=
   if a.size = 0 ∨ b.size = 0 then #[] else
-  let N := (norm1 a * norm1 b).log2 + 2
-  (unpack (pack a N 0 a.size * pack b N 0 b.size) N (a.size + b.size - 1)).toArray
+  let N := normBits a + normBits b + 1
+  let pa := par (parGrain < a.size) fun _ ↦ pack a N 0 a.size parDepth
+  let pb := pack b N 0 b.size parDepth
+  (unpack (pa.get * pb) N (a.size + b.size - 1) parDepth).toArray
 
 variable {a b : Array ℤ} {l : ℕ}
 
@@ -237,20 +293,22 @@ theorem extend_mul (a b : Array ℤ) (l : ℕ) : (mul a b).extend l = conv a b l
     simp only [List.size_toArray, List.length_nil, zero_le, Array.extend_of_le]
   · have a0 : 0 < a.size := by omega
     have b0 : 0 < b.size := by omega
-    simp only
-    generalize hN : (norm1 a * norm1 b).log2 + 2 = N
+    simp only [par_get]
+    generalize hN : normBits a + normBits b + 1 = N
     have bound : ∀ i < a.size + b.size - 1, |conv a b i| < 2 ^ (N - 1) := by
       intro i _
       refine lt_of_le_of_lt (abs_conv_le a b i) ?_
-      have lt := Nat.lt_log2_self (n := norm1 a * norm1 b)
-      rw [(by omega : N - 1 = (norm1 a * norm1 b).log2 + 1)]
+      have lt : norm1 a * norm1 b < 2 ^ (normBits a + normBits b) := by
+        rw [pow_add]
+        exact Nat.mul_lt_mul'' (norm1_lt a) (norm1_lt b)
+      rw [(by omega : N - 1 = normBits a + normBits b)]
       exact_mod_cast lt
-    have p0 := pack_eq a N 0 a.size
-    have p1 := pack_eq b N 0 b.size
+    have p0 := pack_eq a N 0 a.size parDepth
+    have p1 := pack_eq b N 0 b.size parDepth
     simp only [zero_add] at p0 p1
     rw [p0, p1]
     change ((unpack (eval a.extend N a.size * eval b.extend N b.size) N
-      (a.size + b.size - 1)).toArray).extend l = _
+      (a.size + b.size - 1) parDepth).toArray).extend l = _
     rw [eval_mul_eval a0 b0, unpack_eval (by omega) bound]
     by_cases lt : l < a.size + b.size - 1
     · rw [Array.extend_of_lt (by simpa using lt)]
